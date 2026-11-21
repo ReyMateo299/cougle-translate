@@ -183,7 +183,7 @@ td.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-
   <header>
     <div class="eyebrow">CS 401R · Engineering the AI Enterprise · Final project</div>
     <h1>COUGle Translate: Zero-Hallucination Clinical Translation Engine</h1>
-    <p class="sub">Four-week plan from kickoff to submission. NLLB-200 translation with an NER entity guardrail and confidence-tiered human review, trained on the OPUS EMEA corpus, for Intermountain Health discharge instructions.</p>
+    <p class="sub">Four-week plan from kickoff to submission. NLLB-200 translation checked by Jev, an open-weight decision model on AWS that scores each translation and sends low-confidence ones back through a refinement loop. Trained and tested on the OPUS EMEA corpus, for Intermountain Health discharge instructions.</p>
     <div class="keydates">
       <span>Kickoff <b>Fri Nov 20</b></span>
       <span>Code freeze <b>Mon Dec 14</b></span>
@@ -222,7 +222,8 @@ td.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-
     <h2>Assumptions</h2>
     <div class="notes">
       <p><b>AWS stack.</b> Confirmed by the repo's Terraform modules. SageMaker Pipelines for prep, train, evaluate and register; SageMaker Model Registry and endpoints; API Gateway in front; SageMaker Model Monitor with CloudWatch. All provisioned with Terraform.</p>
-      <p><b>Unique service.</b> The NER entity guardrail plus confidence tiers that route low-confidence translations to a human reviewer. This is the piece that goes beyond class material.</p>
+      <p><b>Unique service.</b> Jev, the decision-model quality gate. Each revision of its prompt and model is versioned, scored by the evaluation harness, and promoted through CI/CD only if it catches more errors.</p>
+      <p><b>Backlog.</b> NER entity preservation is cut from this milestone so the team can focus on the translate-and-verify loop. Pick it up after Dec 17 or if the schedule frees up.</p>
       <p><b>Thanksgiving.</b> Nov 26–27 has no work planned. Research and infrastructure tasks that span it have slack built in.</p>
       <p><b>Front end.</b> Built with Claude as the coding assistant. Someone on the team still owns review and integration; the chart lists it under “Front end”.</p>
     </div>
@@ -235,7 +236,7 @@ td.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-
     matt:     { name: "Matt",      role: "Data engineer, architecture" },
     andrew:   { name: "Andrew",    role: "DevOps, Terraform" },
     santiago: { name: "Santiago",  role: "ML engineer, training" },
-    suzana:   { name: "Suzana",    role: "ML engineer, guardrails, monitoring" },
+    suzana:   { name: "Suzana",    role: "ML engineer, Jev quality gate, monitoring" },
     claude:   { name: "Front end", role: "Claude-assisted" },
     all:      { name: "Whole team", role: "" }
   };
@@ -246,13 +247,13 @@ td.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-
     { n: "Kickoff, repo scaffold, roles", o: ["all"], s: "11-20", e: "11-20", st: "done" },
     { n: "Architecture design and AWS service map", o: ["matt"], s: "11-20", e: "11-25" },
     { n: "Model research: NLLB-200 and alternatives on SageMaker", o: ["santiago"], s: "11-20", e: "11-25" },
-    { n: "Clinical NER research (scispaCy, Comprehend Medical)", o: ["suzana"], s: "11-21", e: "11-25" },
+    { n: "Jev research: open-weight decision model options on AWS", o: ["suzana"], s: "11-21", e: "11-25" },
     { n: "Architecture sign-off", o: ["all"], s: "11-25", ms: true },
 
     { g: "Data" },
     { n: "Ingest EMEA corpus from OPUS into S3", o: ["matt"], s: "11-23", e: "11-30" },
     { n: "Data prep: clean, align, train/val/test split", o: ["matt"], s: "11-30", e: "12-04" },
-    { n: "Feature store: entity glossary and translation memory", o: ["matt"], s: "12-02", e: "12-08" },
+    { n: "Vector store: approved translations for the refinement step", o: ["matt"], s: "12-02", e: "12-08" },
 
     { g: "Infrastructure" },
     { n: "Terraform: S3, IAM, VPC, SageMaker domain", o: ["andrew"], s: "11-20", e: "12-02", st: "wip", note: "modules scaffolded, resources not implemented" },
@@ -262,16 +263,22 @@ td.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-
     { n: "Model Registry and endpoint deployment", o: ["andrew"], s: "12-07", e: "12-10" },
     { n: "API Gateway and Lambda in front of the endpoint", o: ["andrew"], s: "12-08", e: "12-11" },
 
-    { g: "Model and guardrails" },
+    { g: "Translation model" },
     { n: "Baseline NLLB-200 eval (BLEU, chrF, COMET)", o: ["santiago"], s: "11-30", e: "12-03" },
     { n: "Fine-tune NLLB-200 on EMEA (LoRA)", o: ["santiago"], s: "12-02", e: "12-09" },
     { n: "Evaluation step and promotion threshold", o: ["santiago"], s: "12-08", e: "12-10" },
-    { n: "NER entity-preservation guardrail", o: ["suzana"], s: "11-30", e: "12-07" },
-    { n: "Confidence tiers and human-review routing", o: ["suzana"], s: "12-04", e: "12-10" },
+    { n: "Refinement loop: retry low-confidence translations", o: ["santiago", "suzana"], s: "12-09", e: "12-11" },
+
+    { g: "Jev quality gate" },
+    { n: "Jev test set: EMEA pairs with injected errors (doses, drugs, negation)", o: ["suzana"], s: "11-30", e: "12-04" },
+    { n: "Jev v1: deploy decision model and prompt, output confidence score", o: ["suzana"], s: "12-02", e: "12-08" },
+    { n: "Evaluation harness: score Jev prompt and model revisions", o: ["suzana", "matt"], s: "12-04", e: "12-10" },
+    { n: "Version Jev prompts and models in the registry", o: ["andrew", "suzana"], s: "12-07", e: "12-09" },
+    { n: "CI/CD: compare Jev revisions side by side, promote the winner", o: ["andrew"], s: "12-09", e: "12-12" },
 
     { g: "Monitoring" },
     { n: "Model Monitor, CloudWatch dashboards, drift alerts", o: ["suzana"], s: "12-09", e: "12-12" },
-    { n: "Log flagged translations for the review loop", o: ["suzana", "matt"], s: "12-10", e: "12-12" },
+    { n: "Track Jev confidence and retry rates in CloudWatch", o: ["matt"], s: "12-10", e: "12-12" },
 
     { g: "Application" },
     { n: "Front end: discharge-note translator UI", o: ["claude"], s: "12-02", e: "12-11" },
@@ -426,11 +433,11 @@ td.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-
     ["Pipeline: training and evaluation", "Fine-tune NLLB-200, evaluation step and promotion threshold", ["santiago"], "12-10"],
     ["Pipeline: deployment", "Model Registry and endpoint deployment", ["andrew"], "12-10"],
     ["Model Registry", "SageMaker Model Registry", ["andrew"], "12-10"],
-    ["Feature store or vector store", "Entity glossary and translation memory", ["matt"], "12-08"],
-    ["Model monitoring", "Model Monitor, CloudWatch, drift alerts", ["suzana"], "12-12"],
+    ["Feature store or vector store", "Vector store of approved translations used by the refinement loop", ["matt"], "12-08"],
+    ["Model monitoring", "Model Monitor, CloudWatch, drift alerts, Jev confidence and retry rates", ["suzana", "matt"], "12-12"],
     ["API Gateway", "API Gateway and Lambda", ["andrew"], "12-11"],
     ["Scaling architecture (documented)", "Scaling architecture and price estimates", ["matt", "andrew"], "12-14"],
-    ["Unique service beyond class", "NER guardrail with confidence-tiered human review", ["suzana"], "12-10"],
+    ["Unique service beyond class", "Jev quality gate: versioned prompts, eval harness, refinement loop", ["suzana", "andrew"], "12-12"],
     ["Demo app, UI and demo script", "Front end UI, demo script", ["claude", "suzana"], "12-14"],
     ["Presentation (Dec 16)", "Slides, dry run", ["all"], "12-16"],
     ["3–5 min video", "Explainer video", ["santiago"], "12-15"],
