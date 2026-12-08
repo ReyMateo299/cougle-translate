@@ -32,19 +32,19 @@ A pretrained, AWS-managed model, used as is. Leaning toward **Amazon Translate**
 
 Asked: *"Does this translation include any clinically significant errors?"* It returns a probability. Above a threshold we flag the translation for human review.
 
-**Chosen: [OpenJev](https://huggingface.co/openjev/openjev)**, the open-weights version of Jev, on a SageMaker endpoint. It scores up to 52 options per question in one pass *(model card)*, so besides yes/no we can ask which kind of error it is (dose, drug name, negation, omission, ...) and grow that list. Details, costs and risks: [decision-model.md](decision-model.md).
+**Chosen: [Strands Decider](https://github.com/strands-labs/strands-decider)** v2, starting with `strands-decider-E2B-gemma4-v2-2611` on the account's one `ml.g6.xlarge` endpoint. Details, costs and checks: [decision-model.md](decision-model.md).
 
-| | OpenJev (chosen) | Strands Decider (considered) | Jev | Bedrock LLM as judge |
+| | Strands Decider (chosen) | OpenJev | Jev | Bedrock LLM as judge |
 |---|---|---|---|---|
-| From | Open weights, CC BY-NC 4.0 (non-commercial) | AWS's Strands project, open weights, Apache 2.0 | TypeSafe, hosted API only | Amazon Bedrock |
+| From | AWS's Strands project, open weights, Apache 2.0 | Open-weights Jev, CC BY-NC 4.0 (non-commercial) | TypeSafe, hosted API only | Amazon Bedrock |
 | Text stays in our AWS account | Yes | Yes | No | Yes |
 | Calibrated probability | Yes | Yes | Yes | No |
-| Cost | GPU endpoint by the hour: needs `ml.g6e.xlarge` (48 GB) | GPU endpoint by the hour: `ml.g6.xlarge` is $1.13/h | Per token | Per token |
-| Catch | About 27B parameters; needs a GPU quota increase; Spanish not in its language list | Not a managed service, no SLA | Needs an API key; no patient data | Slower, writes text rather than scoring |
+| Options per question | 2 to 255 | 52 per pass | | |
+| SageMaker deployment | Official CDK stack and JumpStart | Build our own container | | |
+| Cost | `ml.g6.xlarge` (current quota) is $1.13/h | Needs `ml.g6e.xlarge` (quota increase) | Per token | Per token |
+| Catch | Not a managed service, no SLA | 27B parameters; Spanish not in its language list | Needs an API key; no patient data | Slower, writes text rather than scoring |
 
-OpenJev's API matches the hosted Jev API, so the same client works with either.
-The account's quota is one `ml.g6.xlarge` endpoint (24 GB), too small for OpenJev's smallest SageMaker-ready build (FP8, 29 GB). **Request a quota increase for `ml.g6e.xlarge` now: the decision model cannot be deployed until it arrives.**
-**Untested:** how well OpenJev spots translation errors, or handles Spanish. Test this first.
+**Untested:** how well it spots translation errors, or handles Spanish. Test this first.
 
 We version the **prompt** (question wording, threshold, number of retrieved examples). We do not fine-tune.
 
