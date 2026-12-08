@@ -1,56 +1,79 @@
 # Architecture
 
-Decided Dec 8, 2026. Two pieces: a translation model, then a decision model that checks its output.
+**Proposal for team review.** Two pieces: a translation model, then a decision model that checks its output.
+Editable diagram with AWS icons: [architecture.drawio](architecture.drawio) (opens in draw.io, imports into Lucidchart).
+What is still missing: [requirement-gaps.md](requirement-gaps.md).
 
-```
-discharge text -> API Gateway -> translation model -> decision model (Jev + versioned prompt)
-                                                        |-- no critical error -> return translation
-                                                        |-- critical error / low confidence -> human review
+```mermaid
+flowchart LR
+  subgraph live["Live requests"]
+    UI["Web UI"] --> APIGW["API Gateway"] --> L["Lambda"]
+    L -->|1 translate| TR["Amazon Translate"]
+    L -->|2 find similar examples| VS[("S3 Vectors")]
+    L -->|3 critical error?| DM["Decision model on SageMaker endpoint"]
+    L -->|flagged| Q["SQS human review queue"]
+  end
+  subgraph pipe["Prompt pipeline: SageMaker Pipelines"]
+    D["OPUS EMEA"] --> S3[("S3")] --> P["Prepare and inject errors"] --> E["Evaluate prompt version"] --> R["Model Registry"] --> DEP["Deploy live version"]
+  end
+  subgraph mon["Monitoring"]
+    CW["CloudWatch metrics by version"] --> SNS["SNS alert to team"]
+  end
+  P -->|labeled examples| VS
+  DEP --> L
+  L --> CW
 ```
 
 ## 1. Translation model
 
-A pretrained, AWS-managed model, used as is (no fine-tuning). Leaning toward **Amazon Translate**; not final.
+A pretrained, AWS-managed model, used as is. Leaning toward **Amazon Translate**; not final.
 
 ## 2. Decision model
 
-**Jev**, asked a question such as: *"Does this translation include any clinically significant errors?"*
+Asked: *"Does this translation include any clinically significant errors?"* It returns a probability. Above a threshold we flag the translation for human review.
 
-- Jev is not fine-tuned (no open weights). What we improve and version is the **prompt**.
-- A prompt version is our "model version": it is evaluated, registered, deployed and monitored.
-- Jev is a third-party API outside AWS. **Send it only public (EMEA) or made-up text, never patient data.** A real deployment would need a business associate agreement or an AWS-hosted judge.
+**Proposed: [Strands Decider](https://github.com/strands-labs/strands-decider)** instead of Jev.
+
+| | Strands Decider (proposed) | Jev | Bedrock LLM as judge |
+|---|---|---|---|
+| From | AWS's Strands project, open weights, Apache 2.0 | TypeSafe, hosted API only | Amazon Bedrock |
+| Text stays in our AWS account | Yes | No | Yes |
+| Calibrated probability | Yes | Yes | No |
+| Cost | GPU endpoint by the hour: `ml.g6.xlarge` is $1.13/h | Per token | Per token |
+| Catch | Not a managed service, no SLA | Needs an API key; no patient data | Slower, writes text rather than scoring |
+
+Start with `strands-decider-E2B-gemma4-v2-2611`, the smallest v2 model (fits a 24 GB GPU). The account's quota is one `ml.g6.xlarge` endpoint.
+**Untested:** how well it spots translation errors, or handles non-English text. Test this before building around it. Fallback: Bedrock judge.
+
+We version the **prompt** (question wording, threshold, number of retrieved examples). We do not fine-tune.
+
+## Vector store
+
+It gives the decision model examples to compare against.
+
+1. **Load:** the pipeline creates labeled pairs from EMEA (correct, and with an injected dose, drug name or negation error). Each is embedded by its **source sentence** with a Bedrock embedding model and stored in S3 Vectors.
+2. **Query:** for each request, Lambda embeds the new source sentence and fetches the few closest examples.
+3. **Use:** the examples and their labels go into the decision model's input.
+
+- Search on the source sentence, so retrieval compares one language with itself.
+- Build the store from a development split only. Test cases in the store would inflate scores.
+- Whether examples help is something to measure: prompt v1 without them, v2 with them. That is also our demo of two versions.
 
 ## Prompt lifecycle
 
-1. **Data preparation:** EMEA pairs into S3, plus copies with injected errors (dose, drug name, negation) as labeled test cases.
-2. **"Training":** write a new prompt version, optionally with examples chosen from a development split.
-3. **Evaluation:** score it on a held-out test set. Missed critical errors matter most, then false alarms.
-4. **Registration:** record the version with its scores.
-5. **Deployment:** switch the live prompt version if it beats the current one.
+1. **Data preparation:** EMEA into S3, split, inject errors.
+2. **"Training":** write a new prompt version.
+3. **Evaluation:** score on the held-out test set. Missed critical errors matter most, then false alarms.
+4. **Registration:** a Model Registry entry holding the model checkpoint, prompt version, example set and scores.
+5. **Deployment:** if it beats the current version, update the live version Lambda reads (Parameter Store).
 6. **Monitoring:** per version, track flag rate, confidence, latency and failures.
-
-## Requirement coverage
-
-| Requirement | Plan | Status |
-|---|---|---|
-| Data ingest through monitoring | EMEA in S3 through CloudWatch | planned |
-| Pipeline: prep, train, evaluate, deploy | SageMaker Pipelines running the lifecycle above | **"training" = prompt versioning: confirm with instructor** |
-| Model Registry | SageMaker Model Registry, one entry per prompt version | verify it accepts a prompt-only entry |
-| Feature or vector store | Vector store of labeled examples, retrieved into the Jev prompt | **extra component, proposed** |
-| Model monitoring | CloudWatch metrics and alarms by prompt version | planned |
-| API Gateway | API Gateway and Lambda | planned |
-| Unique service or approach | Jev decision model with versioned prompts | planned |
-| Demo app and UI | Small web page: submit text, see translation and verdict | planned |
-
-Scaling projection and price estimates are still to be written.
 
 ## Out of scope
 
-Named entity recognition, fine-tuning, and automatic retry/refinement of flagged translations.
+Named entity recognition, fine-tuning, and automatic retry of flagged translations.
 
 ## Open questions
 
 - Translation direction and languages.
-- Final choice of translation model.
-- Do we have Jev API access?
-- Which vector store.
+- Final choice of translation and decision models.
+- Does prompt versioning count as the required "training" step?
