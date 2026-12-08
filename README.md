@@ -12,9 +12,12 @@ We expect the techniques we use to prevent hallucinations here to carry over to 
 
 ## AI approach
 
-- **Translation model:** NLLB-200 (or a similar open-source model).
-- **Named entity recognition (NER) guardrail:** tag clinically significant entities (medication names, doctor names, dosage amounts, etc.) and preserve them across translation, so the model cannot alter them.
-- **Confidence tiers (under consideration):** a decision model (e.g. Jev) ranks each translation into a confidence tier, and low-confidence translations go to a human reviewer.
+Two pieces ([details](docs/architecture/README.md)):
+
+1. **Translation model:** a pretrained AWS-managed model (leaning Amazon Translate).
+2. **Decision model:** Jev answers whether the translation includes a clinically significant error. Flagged or low-confidence translations go to a human reviewer.
+
+We do not fine-tune either model. We version the decision model's prompt, and evaluate, deploy and monitor each version like a model version.
 
 ## Data
 
@@ -22,7 +25,7 @@ We expect the techniques we use to prevent hallucinations here to carry over to 
 
 ## Why it's hard
 
-Transformer-based translation models hallucinate, especially smaller models that haven't been fine-tuned. A hospital or clinic cannot use an unreliable translation model, because mistranslations have serious consequences. Clinics must also comply with strict regulations, and turning this automation into a product clinics can actually rely on is a serious challenge.
+Transformer-based translation models hallucinate. A hospital or clinic cannot use an unreliable translation model, because mistranslations have serious consequences. Clinics must also comply with strict regulations, and turning this automation into a product clinics can actually rely on is a serious challenge.
 
 ## Repo layout
 
@@ -31,11 +34,11 @@ Transformer-based translation models hallucinate, especially smaller models that
 | `infrastructure/` | Terraform modules (`vpc`, `storage`, `iam`, `sagemaker`) and the `dev` and `local` environments |
 | `docker-compose.yml`, `Makefile` | LocalStack validation (`make local-validate`) |
 | `scripts/` | Remote-state bootstrap (`bootstrap-state.sh`) and secret scanning (`check-secrets.sh`) |
-| `data/` | EMEA dataset download and preprocessing (raw data lives in S3, not git) |
-| `models/translation/` | NLLB-200 translation |
-| `models/ner/` | NER entity tagging and preservation guardrail |
-| `models/confidence/` | Confidence-tier scoring and human-review routing |
-| `evaluation/` | Translation quality and hallucination evaluation |
+| `data/` | EMEA download, preprocessing and injected-error test cases (data lives in S3, not git) |
+| `models/translation/` | Translation model client |
+| `models/decision/` | Decision model client, versioned prompts, human-review routing |
+| `docs/` | Requirements and architecture |
+| `evaluation/` | Scoring prompt versions on labeled translation errors |
 | `notebooks/` | Exploration |
 | `tests/` | pytest suite (`pytest` from the repo root) |
 | `.github/workflows/ci.yml` | CI: Terraform fmt/validate, secret scan, pytest |

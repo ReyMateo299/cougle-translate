@@ -1,11 +1,5 @@
 # pip install -r requirements.txt
-# CI installs this file too, so keep heavy dependencies here only once code
-# actually imports them.
+# CI installs this file too, so add a dependency only once code imports it.
 boto3>=1.34.0
 pandas>=2.0.0
 pytest>=7.4.0
-
-# Add when the NLLB-200 translation code lands:
-# transformers
-# sentencepiece
-# torch
