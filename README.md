@@ -15,9 +15,9 @@ We expect the techniques we use to prevent hallucinations here to carry over to 
 Two pieces ([details](docs/architecture/README.md)):
 
 1. **Translation model:** a pretrained AWS-managed model (leaning Amazon Translate).
-2. **Decision model:** Jev answers whether the translation includes a clinically significant error. Flagged or low-confidence translations go to a human reviewer.
+2. **Decision model:** OpenJev, self-hosted on SageMaker, answers whether the translation includes a clinically significant error. Flagged or low-confidence translations go to a human reviewer.
 
-We do not fine-tune either model. We version the decision model's prompt, and evaluate, deploy and monitor each version like a model version.
+We do not fine-tune either model. We version the decision model's question, and evaluate, deploy and monitor each version like a model version.
 
 ## Data
 
@@ -36,9 +36,9 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `scripts/` | Remote-state bootstrap (`bootstrap-state.sh`) and secret scanning (`check-secrets.sh`) |
 | `data/` | EMEA download, preprocessing and injected-error test cases (data lives in S3, not git) |
 | `models/translation/` | Translation model client |
-| `models/decision/` | Decision model client, versioned prompts, human-review routing |
+| `models/decision/` | OpenJev client, versioned questions, human-review routing |
 | `docs/` | Requirements and architecture |
-| `evaluation/` | Scoring prompt versions on labeled translation errors |
+| `evaluation/` | Scoring question versions on labeled translation errors |
 | `notebooks/` | Exploration |
 | `tests/` | pytest suite (`pytest` from the repo root) |
 | `.github/workflows/ci.yml` | CI: Terraform fmt/validate, secret scan, pytest |
