@@ -6,8 +6,8 @@ As of Dec 8, 2026. Nothing below is built yet. Requirements: [../requirements.md
 
 | Gap | Why it matters | Proposed answer | To do |
 |---|---|---|---|
-| Training step | We train nothing | Prompt versioning as the "equivalent" | Ask the instructor. If no: small fine-tune of Strands Decider on our error data (open weights allow it; effort unknown) |
-| Decision model | Everything depends on it catching errors | Strands Decider | Run it on 20-30 correct and broken translations |
+| Training step | We train nothing | Prompt versioning as the "equivalent" | Ask the instructor. If no: small fine-tune of the decision model on our error data (open weights allow it; effort unknown) |
+| Decision model | Everything depends on it catching errors | OpenJev; fallback Strands Decider ([decision-model.md](decision-model.md)) | Request `ml.g6e.xlarge` endpoint quota; check FP8 loads on it; run it on 20-30 correct and broken English-Spanish translations |
 | Vector store | Required; not in the original two pieces | S3 Vectors + Bedrock embeddings | Team approval; pick the embedding model |
 | Model Registry | Must hold something meaningful | Checkpoint + prompt version + scores | Register one test entry |
 | Data | EMEA is medicine documentation, not discharge instructions | Use EMEA; write a few made-up discharge notes for the demo | State the limitation |
@@ -33,7 +33,7 @@ The `vpc` module and SageMaker Studio domain are not needed by this design.
 
 - [ ] Final architecture diagram (draft: [architecture.drawio](architecture.drawio))
 - [ ] Scaling projection: endpoint autoscaling, multiple Availability Zones, API throttling, a larger vector index, a real review workflow, HIPAA agreement and encryption
-- [ ] Price estimate (AWS Pricing Calculator). Biggest item is the GPU endpoint: $1.13/h, about $27 a day if left running
+- [ ] Price estimate (AWS Pricing Calculator). Biggest item is the GPU endpoint: `ml.g6.xlarge` is $1.13/h (about $27 a day if left running); `ml.g6e.xlarge` for OpenJev costs more, so price it in the calculator
 - [ ] Demo script, presentation, video, abstract
 
 ## Suggested order
