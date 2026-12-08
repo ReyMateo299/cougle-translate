@@ -1,12 +1,13 @@
 # Decision model: OpenJev on SageMaker
 
-**Proposal for team review.** How the decision model in [README.md](README.md) would run with **OpenJev**, and what to check before committing to it. Fallback: Strands Decider (see the comparison table in [README.md](README.md)).
+How the decision model in [README.md](README.md) runs with **OpenJev**, and what to check first. We chose OpenJev over Strands Decider for its larger choice set (see below and the comparison table in [README.md](README.md)).
 
 Model card: <https://huggingface.co/openjev/openjev>. Facts marked *(model card)* come from it.
 
 ## What OpenJev is
 
 - An open-weights **decision model**: we describe the decision in the request, with our own labels, and it returns a choice or a yes/no answer **with a calibrated probability for every option**. No free-form text to parse. *(model card)*
+- Up to 52 options per question in a single pass; more are handled in several passes. *(model card)* This lets the reviewer see which kind of error was found, and lets us add error types without retraining.
 - Built on a Qwen base model (`qwen3_5` architecture), about 27B parameters. 16-bit weights are about 54 GB; the FP8 checkpoint `openjev/openjev-FP8` is about 29 GB with the same accuracy (84.2% vs 84.0% on the authors' 10,000-question test set). *(model card)*
 - Prompts up to 16,384 tokens: a discharge note, its translation and the retrieved examples fit in one request. *(model card)*
 - Its request and response format matches the hosted Jev API. *(model card)*
@@ -74,7 +75,7 @@ Confirm prices in the AWS Pricing Calculator before they go into the price estim
 
 ## Check first, in this order
 
-1. **Quota.** Request an `ml.g6e.xlarge` endpoint quota increase now; it can take days. Until it arrives, test with Strands Decider on the existing `ml.g6.xlarge`.
-2. **Does the FP8 build load on the 48 GB L40S?** The model card's measured setup is one 80 GB H100. If it does not fit, the next option is a much larger instance; switch to Strands Decider instead.
+1. **Quota.** Request an `ml.g6e.xlarge` endpoint quota increase now; it can take days. The decision model cannot be deployed until it arrives.
+2. **Does the FP8 build load on the 48 GB L40S?** The model card's measured setup is one 80 GB H100. If it does not fit, the next option is a multi-GPU instance such as `ml.g6e.12xlarge` (four L40S GPUs, model split across them), which costs much more per hour and needs its own quota.
 3. **Spanish.** The model card lists English, German, French, Hindi, Chinese and Japanese, not Spanish. Run the 20-30 test translations in English to Spanish.
 4. **Patient data.** OpenJev runs in our account, but still use only EMEA or made-up text. A real deployment needs a business associate agreement with AWS.

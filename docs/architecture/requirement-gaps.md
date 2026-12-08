@@ -7,7 +7,7 @@ As of Dec 8, 2026. Nothing below is built yet. Requirements: [../requirements.md
 | Gap | Why it matters | Proposed answer | To do |
 |---|---|---|---|
 | Training step | We train nothing | Prompt versioning as the "equivalent" | Ask the instructor. If no: small fine-tune of the decision model on our error data (open weights allow it; effort unknown) |
-| Decision model | Everything depends on it catching errors | OpenJev; fallback Strands Decider ([decision-model.md](decision-model.md)) | Request `ml.g6e.xlarge` endpoint quota; check FP8 loads on it; run it on 20-30 correct and broken English-Spanish translations |
+| Decision model | Everything depends on it catching errors | OpenJev ([decision-model.md](decision-model.md)) | Request `ml.g6e.xlarge` endpoint quota (blocks deployment); check FP8 loads on it; run it on 20-30 correct and broken English-Spanish translations |
 | Vector store | Required; not in the original two pieces | S3 Vectors + Bedrock embeddings | Team approval; pick the embedding model |
 | Model Registry | Must hold something meaningful | Checkpoint + prompt version + scores | Register one test entry |
 | Data | EMEA is medicine documentation, not discharge instructions | Use EMEA; write a few made-up discharge notes for the demo | State the limitation |

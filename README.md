@@ -15,7 +15,7 @@ We expect the techniques we use to prevent hallucinations here to carry over to 
 Two pieces ([details](docs/architecture/README.md)):
 
 1. **Translation model:** a pretrained AWS-managed model (leaning Amazon Translate).
-2. **Decision model:** answers whether the translation includes a clinically significant error. Proposed: OpenJev, the open-weight version of Jev, on a SageMaker endpoint; fallback: AWS's open-weight Strands Decider. Flagged or low-confidence translations go to a human reviewer.
+2. **Decision model:** OpenJev, the open-weight version of Jev, on a SageMaker endpoint, answers whether the translation includes a clinically significant error. Flagged or low-confidence translations go to a human reviewer.
 
 We do not fine-tune either model. We version the decision model's prompt, and evaluate, deploy and monitor each version like a model version.
 
