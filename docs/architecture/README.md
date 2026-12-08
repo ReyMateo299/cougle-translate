@@ -76,5 +76,5 @@ Named entity recognition, fine-tuning, and automatic retry of flagged translatio
 ## Open questions
 
 - Translation direction and languages.
-- Final choice of translation and decision models.
+- Final choice of translation model.
 - Does prompt versioning count as the required "training" step?
