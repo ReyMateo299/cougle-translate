@@ -21,4 +21,3 @@ data/processed/
 *.safetensors
 *.bin
 *.pt
-data/clean/

@@ -17,11 +17,11 @@ Source: [EMEA from OPUS](https://opus.nlpl.eu/datasets/EMEA), English-Spanish. E
 - Median 16.5 English words (3 to 67). 42 contain a negation, 22 a number: the raw material for injected errors.
 - All 100 are correct translations. Broken copies (changed dose, dropped "not", swapped drug name) still need to be made to test the decision model.
 
-## Cleaned corpus (S3, not git)
+## Cleaned corpus: `clean/` (committed)
 
-173,866 pairs (`clean/english.txt` and `clean/spanish.txt`, line-aligned, 42 MB), from 366,769 raw pairs, made by `cleaner.py`. Destination: the data bucket, once the Terraform storage module exists.
+173,866 pairs (`clean/english.txt` and `clean/spanish.txt`, line-aligned, 42 MB), from 366,769 raw pairs, made by `cleaner.py`. **It still contains the 100 test pairs** (at their `emea_clean_row`); remove them, and their near-duplicates, before using it for prompt examples or the vector store. The pipeline will copy it to the S3 data bucket.
 
-To regenerate: download the TMX from OPUS into `raw/`, then run `python cleaner.py` from this folder. Expected checksums (`md5`):
+To regenerate: download the TMX from OPUS into `raw/`, then run `python cleaner.py` from this folder. Checksums (`md5`) of the committed files:
 
 - `clean/english.txt`: `d6f7a4a87fbe63e4d9249cefbbbc7888`
 - `clean/spanish.txt`: `9815a71cfd7fa01ef89a97a32b6f9f70`
