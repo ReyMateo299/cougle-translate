@@ -9,6 +9,7 @@
 from translate.storage.tmx import tmxfile
 import html
 import re
+print('testing')
 
 PREFIX = "clean"
 
