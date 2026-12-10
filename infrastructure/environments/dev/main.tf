@@ -13,11 +13,11 @@
 #   availability_zone  = var.availability_zone
 # }
 
-# module "storage" {
-#   source      = "../../modules/storage"
-#   project     = var.project
-#   environment = var.environment
-# }
+module "storage" {
+  source      = "../../modules/storage"
+  project     = var.project
+  environment = var.environment
+}
 
 # module "iam" {
 #   source      = "../../modules/iam"
