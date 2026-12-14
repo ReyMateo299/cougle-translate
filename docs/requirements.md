@@ -1,6 +1,6 @@
 # Final project requirements (CS 401R, Fall 2026)
 
-Condensed from the course deck `Final_Project_F26.pptx`. If this and the deck disagree, the deck wins.
+Condensed from two sources: the course deck `Final_Project_F26.pptx`, and a "Final Project" slide photographed in class (slide 4). Where they differ, both versions are given; see [Where the sources differ](#where-the-sources-differ).
 How our design meets each item: [architecture/README.md](architecture/README.md).
 
 ## Overview
@@ -31,22 +31,35 @@ How our design meets each item: [architecture/README.md](architecture/README.md)
 - [ ] End-to-end: data ingest through model monitoring
 - [ ] Pipeline services for data preparation, training, evaluation, deployment (or equivalent)
 - [ ] Model Registry
-- [ ] Feature Store or Vector Store
+- [ ] Feature Store or Vector Store ("Vector Database" on the class slide)
 - [ ] Model monitoring
 - [ ] API Gateway
+- [ ] Multiple AWS accounts to separate dev, test and prod (class slide only). **To be confirmed:** asked Dr. T
 - [ ] At least one "unique" service or approach that extends class experience
-- [ ] Demonstration in an application with a UI
+- [ ] Demonstration in a simple application with a UI, used as part of the final presentation
 
-## Must submit (to the group GitHub)
+## Must submit
+
+To the group GitHub (deck). The class slide says code goes in as a link to a **public** GitHub repo, or a zip file.
 
 - [ ] Architecture diagram
 - [ ] Scaling projection: how the architecture would change for many users (document only)
 - [ ] Price estimates
-- [ ] Code, well structured and documented
+- [ ] Code, well structured and documented (public GitHub link or zip file)
 - [ ] Demo script showing results
 - [ ] Presentation
-- [ ] 3-5 min video explaining the system to a CS student not in machine learning
+- [ ] Video explaining the system to a CS student not in machine learning: 3-5 min (deck) or 2-5 min (class slide). **Aim for 3-5 min**, which meets both
 - [ ] Abstract (half page)
+
+## Where the sources differ
+
+| Topic | Deck | Class slide | What we do |
+|---|---|---|---|
+| Separate dev, test and prod AWS accounts | Not mentioned | Required | **To be confirmed** (asked Dr. T). We have one account |
+| Video length | 3-5 min | 2-5 min | 3-5 min |
+| Where code goes | Group GitHub | Public GitHub link or zip | Already met: the repo is public |
+
+The class slide's title has an asterisk, which may mean it is subject to change. Its date is unknown, so we do not know which source is newer.
 
 ## Graded on
 
