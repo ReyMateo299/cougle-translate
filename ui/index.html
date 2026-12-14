@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COUGle Translate (demo)</title>
+<style>
+  :root { --ink:#1d2430; --muted:#5b6575; --line:#d9dee6; --bg:#f6f8fb; --pass:#17663a; --pass-bg:#e5f4eb; --review:#8a4b00; --review-bg:#fff1dc; --accent:#0b5cad; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .notice { background:#fdecec; color:#8b1c1c; border:1px solid #f3c4c4; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-weight:600; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  textarea { width:100%; min-height:150px; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
+  .row { display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-top:12px; }
+  select, input[type=url] { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  input[type=url] { width: 100%; }
+  button { font:inherit; font-weight:600; padding:9px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  button.link { background:none; color:var(--accent); padding:0; font-weight:500; }
+  details summary { cursor:pointer; color:var(--muted); }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-weight:700; font-size:.85rem; }
+  .pass { background:var(--pass-bg); color:var(--pass); }
+  .review { background:var(--review-bg); color:var(--review); }
+  .summary { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .meta { color:var(--muted); font-size:.875rem; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; vertical-align:top; padding:10px 8px; border-top:1px solid var(--line); }
+  th { font-size:.8rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); border-top:0; }
+  td.reasons { font-size:.875rem; color:var(--review); }
+  .error { color:#8b1c1c; font-weight:600; }
+  pre { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:8px; margin:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>COUGle Translate</h1>
+  <p class="sub">Discharge instructions, translated and checked for critical errors before they reach a patient.</p>
+  <div class="notice">Demo only. Do not enter patient information.</div>
+
+  <div class="card">
+    <details id="settings">
+      <summary>API settings</summary>
+      <div style="margin-top:10px">
+        <label for="api">Translate URL (<code>terraform output translate_url</code>)</label>
+        <input id="api" type="url" placeholder="https://xxxx.execute-api.us-east-1.amazonaws.com/translate">
+      </div>
+    </details>
+  </div>
+
+  <form class="card" id="form">
+    <label for="text">Instructions in English</label>
+    <textarea id="text" required>Take 1 tablet of amoxicillin 500 mg every 8 hours for 7 days.
+Do not drink alcohol while taking this medicine.
+Call your doctor if your fever is above 38.5 °C.</textarea>
+    <div class="row">
+      <div>
+        <label for="lang">Translate to</label>
+        <select id="lang"><option value="es">Spanish</option></select>
+      </div>
+      <button id="go" type="submit">Translate and check</button>
+      <button class="link" type="button" id="example">Load another example</button>
+    </div>
+  </form>
+
+  <div id="out"></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const apiInput = $("api");
+apiInput.value = new URLSearchParams(location.search).get("api") || localStorage.getItem("cougleApi") || "";
+if (!apiInput.value) $("settings").open = true;
+apiInput.addEventListener("change", () => localStorage.setItem("cougleApi", apiInput.value.trim()));
+
+$("example").addEventListener("click", () => {
+  $("text").value = "Take 2.5 mg of warfarin once a day.\nDo not take aspirin or ibuprofen with this medicine.";
+});
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const badge = (v) => `<span class="badge ${v === "pass" ? "pass" : "review"}">${v === "pass" ? "Pass" : "Needs review"}</span>`;
+
+function render(r) {
+  const rows = r.sentences.map((s) => {
+    const j = s.judge
+      ? `${Math.round(s.judge.probability * 100)}%${s.judge.error_kind && s.judge.error_kind !== "none" ? ` · ${esc(s.judge.error_kind)}` : ""}`
+      : "unavailable";
+    return `<tr>
+      <td>${esc(s.source)}</td>
+      <td>${esc(s.translation)}</td>
+      <td>${badge(s.verdict)}<div class="meta">judge: ${j}</div></td>
+      <td class="reasons">${s.reasons.map(esc).join("<br>")}</td>
+    </tr>`;
+  }).join("");
+  $("out").innerHTML = `
+    <div class="card">
+      <div class="summary">
+        ${badge(r.verdict)}
+        <span class="meta">prompt ${esc(r.prompt_version)} · ${esc(r.judge)} · ${Math.round(r.latency_ms)} ms
+          ${r.review_queued ? " · sent to the human review queue" : ""}</span>
+      </div>
+      <label>Translation</label>
+      <pre>${esc(r.translation)}</pre>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>English</th><th>Translation</th><th>Verdict</th><th>Why</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = apiInput.value.trim();
+  if (!url) { $("settings").open = true; apiInput.focus(); return; }
+  localStorage.setItem("cougleApi", url);
+  $("go").disabled = true; $("go").textContent = "Translating…";
+  $("out").innerHTML = "";
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: $("text").value, target_lang: $("lang").value }),
+    });
+    const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    if (!res.ok) throw new Error(body.error || body.message || `HTTP ${res.status}`);
+    render(body);
+  } catch (err) {
+    $("out").innerHTML = `<div class="card error">${esc(err.message)}</div>`;
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Translate and check";
+  }
+});
+</script>
+</body>
+</html>

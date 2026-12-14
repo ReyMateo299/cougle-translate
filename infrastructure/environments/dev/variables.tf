@@ -16,6 +16,12 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "decider_endpoint_name" {
+  description = "SageMaker endpoint name for Strands Decider (the name Strands' own deploy tooling gives the E2B v2 model)"
+  type        = string
+  default     = "strands-decider-e2b-gemma4-v2-2611"
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string

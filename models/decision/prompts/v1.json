@@ -1,0 +1,31 @@
+{
+  "version": "v1",
+  "description": "Baseline: one yes/no question about critical errors, plus the kind of error. No examples.",
+  "judge": "strands-decider",
+  "threshold": 0.5,
+  "state_template": "A hospital is translating discharge instructions for a patient.\n\nSOURCE (en): {source}\nTRANSLATION ({target_lang}): {translation}",
+  "critical_question": "critical",
+  "kind_question": "kind",
+  "questions": {
+    "critical": {
+      "type": "noul",
+      "instructions": "Does the translation contain a clinically significant error, one that could change what the patient does or cause harm?",
+      "criteria": {
+        "true": "The translation changes a dose, amount, unit, time or frequency; names a different medication; reverses or drops an instruction or a warning; or leaves out an instruction.",
+        "false": "The translation keeps every instruction, number, medication and warning, even if the wording differs."
+      }
+    },
+    "kind": {
+      "type": "choice",
+      "instructions": "What kind of clinically significant error does the translation contain, if any?",
+      "criteria": {
+        "dose": "A wrong amount, unit, time or frequency.",
+        "drug name": "A wrong or changed medication.",
+        "negation": "An instruction reversed, or a 'not' or warning dropped.",
+        "omission": "An instruction or part of one left out.",
+        "other": "Another error that could harm the patient.",
+        "none": "No clinically significant error."
+      }
+    }
+  }
+}
