@@ -34,7 +34,7 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `infrastructure/` | Terraform modules (`vpc`, `storage`, `iam`, `sagemaker`) and the `dev` and `local` environments |
 | `docker-compose.yml`, `Makefile` | LocalStack validation (`make local-validate`) |
 | `scripts/` | Remote-state bootstrap (`bootstrap-state.sh`) and secret scanning (`check-secrets.sh`) |
-| `data/` | EMEA download, preprocessing and injected-error test cases (data lives in S3, not git) |
+| `data/` | Cleaned EMEA corpus, test set, cleaning script ([details](data/README.md)) |
 | `models/translation/` | Translation model client |
 | `models/decision/` | Decision model client, versioned prompts, human-review routing |
 | `docs/` | Requirements and architecture |
