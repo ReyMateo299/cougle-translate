@@ -34,3 +34,23 @@ output "glue_job_names" {
   description = "Glue jobs in the EMEA workflow"
   value       = [module.glue.ingest_job_name, module.glue.clean_job_name]
 }
+
+output "translate_url" {
+  description = "POST endpoint of the live API; paste into ui/index.html"
+  value       = module.live_api.translate_url
+}
+
+output "live_api_function_name" {
+  description = "Lambda function behind the live API"
+  value       = module.live_api.function_name
+}
+
+output "review_queue_url" {
+  description = "SQS queue of requests flagged for human review"
+  value       = module.live_api.review_queue_url
+}
+
+output "prompt_version_parameter" {
+  description = "SSM parameter holding the live prompt version"
+  value       = module.live_api.prompt_version_parameter
+}

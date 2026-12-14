@@ -28,6 +28,16 @@ module "glue" {
   data_bucket_arn  = module.storage.bucket_arn
 }
 
+module "live_api" {
+  source                = "../../modules/live_api"
+  project               = var.project
+  environment           = var.environment
+  source_root           = abspath("${path.root}/../../..")
+  data_bucket_name      = module.storage.bucket_name
+  data_bucket_arn       = module.storage.bucket_arn
+  decider_endpoint_name = var.decider_endpoint_name
+}
+
 # module "iam" {
 #   source      = "../../modules/iam"
 #   project     = var.project
