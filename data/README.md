@@ -1,6 +1,6 @@
 # Data
 
-Source: [EMEA from OPUS](https://opus.nlpl.eu/datasets/EMEA), English-Spanish. European Medicines Agency documents (product information and patient leaflets). Public; no patient data.
+Source: [EMEA from OPUS](https://opus.nlpl.eu/datasets/EMEA), **v3**, English-Spanish ([TMX download](https://object.pouta.csc.fi/OPUS-EMEA/v3/tmx/en-es.tmx.gz), 23 MB gzipped, md5 `c662e4bf9f2a2b01c482aa7bab6989ec`). European Medicines Agency documents (product information and patient leaflets). Public; no patient data.
 
 ## Test set: `test/patient_instructions_100.tsv` (committed)
 
@@ -21,7 +21,14 @@ Source: [EMEA from OPUS](https://opus.nlpl.eu/datasets/EMEA), English-Spanish. E
 
 173,866 pairs (`clean/english.txt` and `clean/spanish.txt`, line-aligned, 42 MB), from 366,769 raw pairs, made by `cleaner.py`. **It still contains the 100 test pairs** (at their `emea_clean_row`); remove them, and their near-duplicates, before using it for prompt examples or the vector store. The pipeline will copy it to the S3 data bucket.
 
-To regenerate: download the TMX from OPUS into `raw/`, then run `python cleaner.py` from this folder. Checksums (`md5`) of the committed files:
+To regenerate (standard library only, Python 3.9+):
+
+```bash
+python data/ingest_emea.py --output_path data/raw/en-es.tmx.gz
+python data/cleaner.py --input_path data/raw/en-es.tmx.gz --output_prefix data/clean/
+```
+
+Both scripts also run as AWS Glue Python shell jobs with `s3://` paths. `cleaner.py` also writes `stats.json` with the pair count after each step. Checksums (`md5`) of the committed files, reproduced exactly by the scripts above on Dec 14, 2026:
 
 - `clean/english.txt`: `d6f7a4a87fbe63e4d9249cefbbbc7888`
 - `clean/spanish.txt`: `9815a71cfd7fa01ef89a97a32b6f9f70`
