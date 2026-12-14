@@ -32,7 +32,7 @@ Save run's metrics in Cloudwatch:
 python -c '
 import json
 from evaluation.cloudwatch_metrics import publish_evaluation_metrics
-summary = json.load(open("data/processed/evaluation/doctor_summary.json"))["summary"]
+summary = json.load(open("data/processed/evaluation_gemini_20/doctor_summary.json"))["summary"]
 print("Published metrics:", publish_evaluation_metrics(summary))
 '
 ```
