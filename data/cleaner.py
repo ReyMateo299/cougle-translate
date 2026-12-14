@@ -1,32 +1,46 @@
-# Cleaning script for the OPUS EMEA English-Spanish corpus.
-# Originally written for Matt King's CS 479 final project and reused here with both
-# instructors' approval. Unchanged apart from this header.
-#
-# Run from data/ with the TMX at data/raw/emea-en-es.tmx; writes data/clean/english.txt
-# and data/clean/spanish.txt. Needs `pip install translate-toolkit`.
-# What each step removes and why: data/README.md.
+"""Clean the OPUS EMEA English-Spanish corpus.
 
-from translate.storage.tmx import tmxfile
+Runs as an AWS Glue Python shell job (Python 3.9) or locally:
+
+    python data/cleaner.py --input_path raw/en-es.tmx.gz --output_prefix out/
+    # in Glue: --input_path s3://.../raw/emea/en-es.tmx.gz --output_prefix s3://.../processed/emea/
+
+Reads a TMX file (optionally gzipped, local or S3) and writes english.txt and
+spanish.txt (line-aligned) plus stats.json (pair counts after each step).
+
+The filter functions come from Matt King's CS 479 final project, reused with both
+instructors' approval and unchanged. The TMX parser replaced translate-toolkit with
+the standard library so the job needs no extra packages; the output is identical
+(checksums in data/README.md). What each step removes and why: data/README.md.
+"""
+
+import argparse
+import gzip
 import html
+import json
+import os
 import re
-print('testing')
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
 
-PREFIX = "clean"
-
-files: list[str] = [
-    "raw/emea-en-es.tmx"
-    ]
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 
-def parse_multiple_tmx():
+def parse_tmx(path, src_lang="en", tgt_lang="es"):
+    """Return (source, target) text pairs, one per <tu>, in file order."""
+    opener = gzip.open if path.endswith(".gz") else open
     pairs = []
-
-    for file_name in files:
-        with open(file_name, "rb") as f:
-            tmx = tmxfile(f, "en", "es") # Changed from "en-US", "es-US"
-
-        pairs += [(u.source, u.target) for u in tmx.unit_iter()]
-
+    with opener(path, "rb") as f:
+        for _, elem in ET.iterparse(f, events=("end",)):
+            if elem.tag != "tu":
+                continue
+            segs = {}
+            for tuv in elem.iter("tuv"):
+                seg = tuv.find("seg")
+                segs[tuv.get(XML_LANG, tuv.get("lang"))] = "".join(seg.itertext()) if seg is not None else ""
+            pairs.append((segs.get(src_lang, ""), segs.get(tgt_lang, "")))
+            elem.clear()
     return pairs
 
 
@@ -320,87 +334,111 @@ def drop_non_matching_pair_lens(pairs):
     return cleaned
 
 
-def write_clean(pairs, en_path=f"{PREFIX}/english.txt", tx_path=f"{PREFIX}/spanish.txt"):
-    with open(en_path, "w", encoding="utf-8") as fe, open(tx_path, "w", encoding="utf-8") as ft:
-        for en, tx in pairs:
-            fe.write(en + "\n")
-            ft.write(tx + "\n")
+def clean(pairs):
+    """Run every cleaning step in order. Returns (clean pairs, counts after each step)."""
+    stats = {"raw_pairs": len(pairs)}
 
+    def log(key, items):
+        stats[key] = len(items)
+        print(f"[INFO] {key}: {len(items)}")
 
-def write_test(pairs, test):
-    test_en=f"clean-test/english-{test}.txt"
-    test_tx=f"clean-test/spanish-{test}.txt"
-    with open(test_en, "w", encoding="utf-8") as fe, open(test_tx, "w", encoding="utf-8") as ft:
-            for en, tx in pairs:
-                fe.write(en + "\n")
-                ft.write(tx + "\n")
-
-
-def line_counts(en_path=f"{PREFIX}/english.txt", tx_path=f"{PREFIX}/spanish.txt"):
-    en = open(en_path, encoding="utf-8").read().splitlines()
-    tx = open(tx_path, encoding="utf-8").read().splitlines()
-    print("=====================Summary===========================")
-    print(f"{len(en)} lines in {en_path}")
-    print(f"{len(tx)} lines in {tx_path}")
-    print("aligned?", len(en) == len(tx))
-    return en, tx
-
-
-def main():
-    pairs = parse_multiple_tmx()
-    print(f"\n[INFO] Raw sentence pair total count: {len(pairs)}")
-    # less_pairs = pairs[:25000]
-    print("[INFO] Running cleaning pipeline...")
     repaired = [(repair_newlines(en), repair_newlines(tx)) for en, tx in pairs] # 1
     repaired = remove_empty(repaired) # 2
-    print(f"[INFO] Count after removing empty pairs: {len(repaired)}")
+    log("after_remove_empty", repaired)
     normalize_escaped_chars(repaired) # 3
 
     repaired = [(quote_marks(en), quote_marks(tx)) for en, tx in repaired] # 5
     repaired = [(remove_tags(en), remove_tags(tx)) for en, tx in repaired] # 6
-    repaired = [(fix_micro_sign(en), fix_micro_sign(tx)) for en, tx in repaired] # New step
+    repaired = [(fix_micro_sign(en), fix_micro_sign(tx)) for en, tx in repaired]
     repaired = [(ctrl_chars_whitespace(en), ctrl_chars_whitespace(tx)) for en, tx in repaired] # 4
 
-    repaired = fix_whitespace_after_apostrophe_and_slash(repaired) # New step
+    repaired = fix_whitespace_after_apostrophe_and_slash(repaired)
 
-    repaired = strip_page_numbers(repaired) # New step
-    print(f"[INFO] Count after stripping page numbers: {len(repaired)}")
-    repaired = strip_list_markers(repaired) # New step
-    print(f"[INFO] Count after dropping bad list markers: {len(repaired)}")    
-    repaired = drop_lowercase_mismatch(repaired) # New step
-    print(f"[INFO] Count after dropping cropped sentences: {len(repaired)}")    
-    repaired = drop_function_word_endings(repaired) # New step
-    print(f"[INFO] Count after dropping cropped sentences at the end: {len(repaired)}")
-    repaired = drop_page_numbers(repaired) # New step
-    print(f"[INFO] Count after dropping mismatched page numbers: {len(repaired)}")
-    repaired = drop_emea_watermarks(repaired) # New step
-    print(f"[INFO] Count after dropping emea watermarks: {len(repaired)}")
-    repaired = drop_emea_footer_pairs(repaired) # New step
-    print(f"[INFO] Count after dropping emea footer pairs: {len(repaired)}")
-    repaired = drop_off_domain(repaired) # New step
-    print(f"[INFO] Count after dropping off domain pairs: {len(repaired)}")
+    repaired = strip_page_numbers(repaired)
+    repaired = strip_list_markers(repaired)
+    repaired = drop_lowercase_mismatch(repaired)
+    log("after_drop_lowercase_mismatch", repaired)
+    repaired = drop_function_word_endings(repaired)
+    log("after_drop_function_word_endings", repaired)
+    repaired = drop_page_numbers(repaired)
+    log("after_drop_page_numbers", repaired)
+    repaired = drop_emea_watermarks(repaired)
+    log("after_drop_emea_watermarks", repaired)
+    repaired = drop_emea_footer_pairs(repaired)
+    log("after_drop_emea_footer_pairs", repaired)
+    repaired = drop_off_domain(repaired)
+    log("after_drop_off_domain", repaired)
 
     repaired = list(dict.fromkeys(repaired)) # 7 - Remove duplicate entries
-    print(f"[INFO] Count after dropping duplicate entries: {len(repaired)}")
+    log("after_remove_duplicates", repaired)
 
     repaired = drop_non_text(repaired) # 8, 12
-    print(f"[INFO] Count after dropping non-text: {len(repaired)}")
+    log("after_drop_non_text", repaired)
     repaired = remove_source_eq_target(repaired) # 10
-    print(f"[INFO] Count after dropping source = target pairs: {len(repaired)}")
+    log("after_remove_source_eq_target", repaired)
     repaired = drop_unbalanced_brackets(repaired) # 11
-    print(f"[INFO] Count after dropping pairs w/ unbalanced brackets: {len(repaired)}")
+    log("after_drop_unbalanced_brackets", repaired)
     repaired = drop_long(repaired) # 13
-    print(f"[INFO] Count after dropping long sentences: {len(repaired)}")
+    log("after_drop_long", repaired)
     repaired = drop_short(repaired) # 14
-    print(f"[INFO] Count after dropping short sentences: {len(repaired)}")
+    log("after_drop_short", repaired)
     repaired = drop_non_matching_pair_lens(repaired) # 16
-    print(f"[INFO] Count after dropping pairs with non-matching lengths: {len(repaired)}")
-    repaired = remove_one_side_dupes(repaired) # New step
-    print(f"[INFO] Count after dropping one-side duplicates: {len(repaired)}")
+    log("after_drop_length_ratio", repaired)
+    repaired = remove_one_side_dupes(repaired)
+    log("after_remove_one_side_dupes", repaired)
 
-    write_clean(repaired)
-    en, tx = line_counts()
+    return repaired, stats
+
+
+def write_outputs(pairs, stats, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "english.txt"), "w", encoding="utf-8") as fe, \
+         open(os.path.join(out_dir, "spanish.txt"), "w", encoding="utf-8") as ft:
+        for en, tx in pairs:
+            fe.write(en + "\n")
+            ft.write(tx + "\n")
+    with open(os.path.join(out_dir, "stats.json"), "w", encoding="utf-8") as f:
+        json.dump(stats, f, indent=2)
+
+
+def split_s3(uri):
+    bucket, _, key = uri[len("s3://"):].partition("/")
+    return bucket, key
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--input_path", required=True, help="TMX file, local or s3://, .tmx or .tmx.gz")
+    parser.add_argument("--output_prefix", required=True, help="Output folder, local or s3://")
+    # Glue adds its own arguments (--scriptLocation, --job-bookmark-option, ...): ignore them.
+    args, _ = parser.parse_known_args(argv)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        input_path = args.input_path
+        if input_path.startswith("s3://"):
+            import boto3
+            bucket, key = split_s3(input_path)
+            input_path = os.path.join(tmp, os.path.basename(key))
+            boto3.client("s3").download_file(bucket, key, input_path)
+
+        pairs = parse_tmx(input_path)
+        print(f"[INFO] Parsed {len(pairs)} translation units from {args.input_path}")
+        cleaned, stats = clean(pairs)
+        stats["input_path"] = args.input_path
+
+        if args.output_prefix.startswith("s3://"):
+            out_dir = os.path.join(tmp, "out")
+            write_outputs(cleaned, stats, out_dir)
+            import boto3
+            bucket, prefix = split_s3(args.output_prefix.rstrip("/") + "/")
+            s3 = boto3.client("s3")
+            for name in ("english.txt", "spanish.txt", "stats.json"):
+                s3.upload_file(os.path.join(out_dir, name), bucket, prefix + name)
+        else:
+            write_outputs(cleaned, stats, args.output_prefix)
+
+    print(f"[INFO] Wrote {len(cleaned)} pairs to {args.output_prefix}")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
