@@ -277,7 +277,7 @@ def build_doctor_summary_payload(
             "verdict": row["verdict"],
             "verdict_label": VERDICT_LABELS.get(row["verdict"], row["verdict"]),
             "verdict_reason": row["verdict_reason"],
-            "original_en": row["en"],
+            "original_en": row.get("source_text", row.get("en", "")),
             "translated_es": row["translated_text"],
             "back_translated_en": row.get("back_translated_en") or "",
             "reference_es": row.get("es") or "",

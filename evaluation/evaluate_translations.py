@@ -129,6 +129,7 @@ def write_output_file(
 def load_translated_rows(
     source: str,
     *,
+    source_column: str = "en",
     limit: int | None = None,
     s3_client: Any | None = None,
 ) -> list[dict[str, Any]]:
@@ -160,12 +161,14 @@ def load_translated_rows(
     if limit is not None:
         records = records[:limit]
 
-    required = {"en", "translated_text"}
+    required = {source_column, "translated_text"}
     if records:
-        missing = required - set(records[0].keys())
+        available = set(records[0].keys())
+        missing = required - available
         if missing:
             raise ValueError(
-                f"Input {source} is missing required column(s): {sorted(missing)}"
+                f"Input {source} is missing required column(s): {sorted(missing)}. "
+                f"Available columns: {sorted(available)}"
             )
 
     return records
@@ -174,6 +177,7 @@ def load_translated_rows(
 def evaluate_rows(
     rows: list[dict[str, Any]],
     *,
+    source_column: str = "en",
     source_lang: str = "en",
     target_lang: str = "es",
     pass_threshold: float = 0.85,
@@ -188,7 +192,7 @@ def evaluate_rows(
     evaluated: list[dict[str, Any]] = []
 
     for idx, row in enumerate(rows):
-        source_en = str(row["en"])
+        source_en = str(row[source_column])
         translated_es = str(row["translated_text"])
         reference_es = str(row.get("es", "")).strip() or None
 
@@ -228,6 +232,7 @@ def evaluate_rows(
         enriched.setdefault("id", f"row-{idx + 1:03d}")
         enriched.update(
             {
+                "source_text": source_en,
                 "verdict": verdict,
                 "verdict_reason": verdict_reason,
                 "doctor_scorecard": scorecard,
@@ -258,6 +263,7 @@ def run_evaluation_job(
     *,
     source: str = DEFAULT_INPUT_PATH,
     output_dir: str = DEFAULT_OUTPUT_DIR,
+    source_column: str = "en",
     limit: int | None = None,
     source_lang: str = "en",
     target_lang: str = "es",
@@ -284,7 +290,12 @@ def run_evaluation_job(
     if needs_s3 and s3_client is None:
         s3_client = get_s3_client(region=region, endpoint_url=s3_endpoint_url)
 
-    rows = load_translated_rows(source, limit=limit, s3_client=s3_client)
+    rows = load_translated_rows(
+        source,
+        source_column=source_column,
+        limit=limit,
+        s3_client=s3_client,
+    )
 
     active_embedder: BedrockEmbeddingClient | None = None
     if not skip_bedrock:
@@ -300,6 +311,7 @@ def run_evaluation_job(
 
     evaluated_rows = evaluate_rows(
         rows,
+        source_column=source_column,
         source_lang=source_lang,
         target_lang=target_lang,
         pass_threshold=pass_threshold,
@@ -395,6 +407,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help=f"Output local directory or S3 prefix (s3://<bucket>/<prefix>). Defaults to {DEFAULT_OUTPUT_DIR}.",
     )
     parser.add_argument(
+        "--source-column",
+        default="en",
+        help="Column containing the source English text (default: en).",
+    )
+    parser.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -483,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = run_evaluation_job(
         source=args.input,
         output_dir=args.output_dir,
+        source_column=args.source_column,
         limit=args.limit,
         source_lang=args.source_lang,
         target_lang=args.target_lang,

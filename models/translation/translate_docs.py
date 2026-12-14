@@ -46,9 +46,9 @@ import pandas as pd
 TranslatorFn = Callable[[str, str, str], Any]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_INPUT_PATH = str(REPO_ROOT / "data" / "test" / "patient_instructions_100.tsv")
+DEFAULT_INPUT_PATH = str(REPO_ROOT / "data" / "clean" / "patient_prescription_notes_20.csv")
 DEFAULT_OUTPUT_PATH = str(
-    REPO_ROOT / "data" / "processed" / "patient_instructions_100_translated.tsv"
+    REPO_ROOT / "data" / "processed" / "gemini_20_translated.tsv"
 )
 
 RESULT_FIELDS = (
