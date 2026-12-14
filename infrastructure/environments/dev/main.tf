@@ -19,6 +19,15 @@ module "storage" {
   environment = var.environment
 }
 
+module "glue" {
+  source           = "../../modules/glue"
+  project          = var.project
+  environment      = var.environment
+  scripts_dir      = abspath("${path.root}/../../../data")
+  data_bucket_name = module.storage.bucket_name
+  data_bucket_arn  = module.storage.bucket_arn
+}
+
 # module "iam" {
 #   source      = "../../modules/iam"
 #   project     = var.project

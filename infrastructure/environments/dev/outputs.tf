@@ -24,3 +24,13 @@ output "s3_bucket_name" {
 #   description = "ID of the SageMaker Domain"
 #   value       = module.sagemaker.domain_id
 # }
+
+output "emea_workflow_name" {
+  description = "Glue workflow for EMEA data prep (ingest, then clean)"
+  value       = module.glue.workflow_name
+}
+
+output "glue_job_names" {
+  description = "Glue jobs in the EMEA workflow"
+  value       = [module.glue.ingest_job_name, module.glue.clean_job_name]
+}

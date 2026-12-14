@@ -28,7 +28,7 @@ python data/ingest_emea.py --output_path data/raw/en-es.tmx.gz
 python data/cleaner.py --input_path data/raw/en-es.tmx.gz --output_prefix data/clean/
 ```
 
-Both scripts also run as AWS Glue Python shell jobs with `s3://` paths. `cleaner.py` also writes `stats.json` with the pair count after each step. Checksums (`md5`) of the committed files, reproduced exactly by the scripts above on Dec 14, 2026:
+Both scripts also run as AWS Glue Python shell jobs with `s3://` paths; see [In AWS](#in-aws-glue-workflow) below. `cleaner.py` also writes `stats.json` with the pair count after each step. Checksums (`md5`) of the committed files, reproduced exactly by the scripts above on Dec 14, 2026:
 
 - `clean/english.txt`: `d6f7a4a87fbe63e4d9249cefbbbc7888`
 - `clean/spanish.txt`: `9815a71cfd7fa01ef89a97a32b6f9f70`
@@ -41,3 +41,20 @@ The cleaner drops cropped sentences, page numbers, watermarks and footers, off-d
 - **Some veterinary text remains.** The off-domain filter is keyword-based (it misses "dogs" and "animal").
 - **About 5% of pairs are harmful**, mostly misaligned, estimated by hand review before the final filters.
 - **Leaflets are not discharge instructions.** The test set is in the leaflet style; treat results as in-domain, not as proof the system works on real discharge notes.
+
+## In AWS: Glue workflow
+
+Terraform (`infrastructure/modules/glue`) uploads both scripts to `artifacts/glue/` and creates a Glue workflow that runs them in order:
+
+1. **`cougle-translate-dev-ingest-emea`** downloads EMEA v3 from OPUS, checks its MD5 and writes `raw/emea/en-es.tmx.gz`.
+2. **`cougle-translate-dev-clean-emea`** runs once ingest succeeds, and writes `english.txt`, `spanish.txt` and `stats.json` to `processed/emea/`.
+
+```bash
+aws glue start-workflow-run --name cougle-translate-dev-emea-data-prep
+aws glue get-workflow-runs --name cougle-translate-dev-emea-data-prep --max-results 1 \
+  --query 'Runs[0].[Status,Statistics]'
+```
+
+**Cost:** Glue Python shell is $0.44 per DPU-hour, billed per second with a 1-minute minimum. Ingest uses 1/16 DPU and clean uses 1 DPU, so a full run costs about $0.01. Nothing is billed between runs.
+
+To check a run, compare the output with the committed files: `aws s3 cp s3://<data bucket>/processed/emea/english.txt - | md5` should print `d6f7a4a87fbe63e4d9249cefbbbc7888`.
