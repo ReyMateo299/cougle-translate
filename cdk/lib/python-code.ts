@@ -35,6 +35,7 @@ export function pythonCode(repoRoot: string): lambda.Code {
   return lambda.Code.fromAsset(staging, {
     bundling: {
       image: lambda.Runtime.PYTHON_3_12.bundlingImage,
+      platform: "linux/amd64",  // the Lambdas are x86_64; Apple silicon would otherwise pull arm64 wheels
       command: ["bash", "-c", "pip install -r decision_service/requirements.txt -t /asset-output && cp -r decision_service models /asset-output/"],
       local,
     },

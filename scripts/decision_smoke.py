@@ -1,6 +1,10 @@
 """Live smoke test of the decision service. Signs IAM routes with SigV4 (your AWS_PROFILE).
 
-    python scripts/decision_smoke.py --api <ApiUrl output> [--evaluate] [--promote vN]
+    python scripts/decision_smoke.py --api <ApiUrl output> [--evaluate] [--promote vN] [--allow-unavailable]
+
+Exits 1 unless GET /prompts, POST /decide and POST /judge return 200 and signed calls return 2xx.
+--allow-unavailable also accepts 503 ("decision model unavailable") from /decide and /judge, for
+runs while the endpoint stack is down.
 """
 
 from __future__ import annotations
@@ -43,12 +47,27 @@ def call(api: str, method: str, path: str, body: dict | None = None, signed: boo
             return exc.code, {"raw": text[:300]}
 
 
-def main() -> int:
+def acceptable(status: int, kind: str, allow_unavailable: bool) -> bool:
+    """kind: "model" (/decide, /judge), "signed" (IAM routes) or "read" (public GETs)."""
+    if kind == "signed":
+        return 200 <= status < 300
+    if kind == "model" and allow_unavailable and status == 503:
+        return True
+    return status == 200
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", required=True)
     ap.add_argument("--evaluate", action="store_true")
     ap.add_argument("--promote")
-    args = ap.parse_args()
+    ap.add_argument("--allow-unavailable", action="store_true",
+                    help="accept 503 from /decide and /judge (endpoint stack down)")
+    return ap.parse_args(argv)
+
+
+def main() -> int:
+    args = parse_args()
     if os.environ.get("AWS_PROFILE", "default") == "default":
         sys.exit("export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 first (never the default profile)")
     api = args.api.rstrip("/")
@@ -63,24 +82,22 @@ def main() -> int:
 
     failed = False
 
-    def run(label: str, *a, strict: bool = False, **kw) -> None:
+    def run(label: str, kind: str, *a, **kw) -> None:
         nonlocal failed
         status, body = call(*a, **kw)
-        print(label, status, body)
-        if status >= 500 and not (strict and status == 503):
-            failed = True
-        if strict and status not in (200, 503):
-            failed = True
+        ok = acceptable(status, kind, args.allow_unavailable)
+        print("ok  " if ok else "FAIL", label, status, body)
+        failed = failed or not ok
 
-    run("GET /prompts", api, "GET", "/prompts")
-    run("POST /decide", api, "POST", "/decide", {"state": "Help! My payouts failed.",
-                                                 "questions": {"urgent": {"type": "noul", "instructions": "Is this urgent?"}}}, strict=True)
+    run("GET /prompts", "read", api, "GET", "/prompts")
+    run("POST /decide", "model", api, "POST", "/decide", {"state": "Help! My payouts failed.",
+                                                          "questions": {"urgent": {"type": "noul", "instructions": "Is this urgent?"}}})
     for source, translation in SAMPLES:
-        run("POST /judge", api, "POST", "/judge", {"source": source, "translation": translation}, strict=True)
+        run("POST /judge", "model", api, "POST", "/judge", {"source": source, "translation": translation})
     if args.evaluate:
-        run("POST /prompts/evaluate", api, "POST", "/prompts/evaluate", signed=True)
+        run("POST /prompts/evaluate", "signed", api, "POST", "/prompts/evaluate", signed=True)
     if args.promote:
-        run(f"POST /prompts/{args.promote}/promote", api, "POST", f"/prompts/{args.promote}/promote", signed=True)
+        run(f"POST /prompts/{args.promote}/promote", "signed", api, "POST", f"/prompts/{args.promote}/promote", signed=True)
     return 1 if failed else 0
 
 

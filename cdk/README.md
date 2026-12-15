@@ -17,7 +17,7 @@ aws sts get-caller-identity --query Account --output text   # must equal $TEAM_A
 cd cdk && npm ci
 npx cdk deploy cougle-translate-dev-decision-service          # cheap; stays up between sessions
 npx cdk deploy cougle-translate-dev-decider-endpoint          # starts the $1/hour meter (10 to 15 minutes)
-python ../scripts/decision_smoke.py --api <ApiUrl>   # ApiUrl: output of the service stack
+python ../scripts/decision_smoke.py --api <ApiUrl>   # ApiUrl: output of the service stack; exits 1 unless all 200
 npx cdk destroy cougle-translate-dev-decider-endpoint         # right after the session
 bash ../scripts/decider-down.sh                                # confirms nothing is left
 ```
@@ -28,6 +28,10 @@ not match the account of `AWS_PROFILE`, and it always refuses accounts that are 
 this project. The smoke script and `decider-down.sh` warn when `TEAM_ACCOUNT_ID` is unset and exit
 non-zero on a mismatch. All three refuse the `default` profile, which on team machines may be a
 personal or work account. Only offline synth (below) skips the pin.
+
+`decision_smoke.py` requires 200 from `/decide` and `/judge` and 2xx from signed calls. With the
+endpoint stack down, add `--allow-unavailable` to accept 503 from `/decide` and `/judge`. Add
+`--evaluate` to start loop 2 and `--promote vN` to make a version live (both SigV4-signed).
 
 Offline synth (no AWS calls, placeholder account only):
 
