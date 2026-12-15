@@ -19,8 +19,9 @@ def _match_case(original: str, replacement: str) -> str:
 
 
 _DOSE_UNIT = re.compile(
-    r"^(?:\s*%|\s+(?:[\wáéíóúñ/]+\s+)?(?:mg|g|ml|mcg|µg|ui|unidades?|comprimidos?|tabletas?|cápsulas?|gotas?|"
-    r"horas?|días?|semanas?|vez|veces)(?![\wáéíóúñ]))", re.IGNORECASE)
+    r"^(?:\s*(?:y|o|a|-)\s*\d+(?:[.,]\d+)?)?\s+(?:[\wáéíóúñ/]+\s+)?"
+    r"(?:mg|g|ml|mcg|µg|ui|mui|h|microgramos?|miligramos?|unidades?|comprimidos?|tabletas?|cápsulas?|gotas?|"
+    r"horas?|minutos?|días?|semanas?|mes(?:es)?|años?|vez|veces)(?![\wáéíóúñ])", re.IGNORECASE)
 _SECTION_BEFORE = re.compile(r"(?:sección|apartado)\s*$", re.IGNORECASE)
 
 
@@ -43,7 +44,7 @@ def change_number(es: str, rng: random.Random) -> str | None:
     m = rng.choice(matches)
     token = m.group(0)
     if "," in token or "." in token:
-        new = token.replace(",", "").replace(".", "")  # 2,5 -> 25: a dropped decimal
+        new = token.replace(",", "").replace(".", "").lstrip("0") or "0"  # 2,5 -> 25: a dropped decimal
     else:
         n = int(token)
         new = str(n * 10 if n < 100 else n // 10)
@@ -66,6 +67,9 @@ def drop_negation(es: str, rng: random.Random) -> str | None:
     matches = _instruction_negations(es)
     if matches:
         m = rng.choice(matches)
+        word = m.group(0).strip()
+        if word.lower() == "sin":
+            return es[:m.start()] + _match_case(word, "con") + m.group(0)[len(word):] + es[m.end():]
         out = es[:m.start()] + es[m.end():]
         if m.start() == 0:
             out = out[:1].upper() + out[1:]
@@ -94,6 +98,15 @@ def swap_drug(es: str, rng: random.Random, drugs: list[str]) -> str | None:
     return _name_re(drug).sub(rng.choice(others), es, count=1)
 
 
+_LEAD_INS = ("por lo general", "además", "al igual que", "sin embargo", "por ejemplo", "en general")
+
+
+def _is_lead_in(kept: str) -> bool:
+    words = re.sub(r"[^\wáéíóúñü ]", "", kept.lower()).split()
+    text = " ".join(words)
+    return any(text == p or (text.startswith(p + " ") and len(words) - len(p.split()) <= 4) for p in _LEAD_INS)
+
+
 def drop_clause(es: str, rng: random.Random) -> str | None:
     body = es.rstrip(" .")
     for pattern in (r",\s+(?:y\s+)?", r"\s+y\s+"):
@@ -103,7 +116,9 @@ def drop_clause(es: str, rng: random.Random) -> str | None:
             kept = kept.rstrip(" ,;")
             if not kept or kept == body:
                 continue
-            if len(kept.split()) < 0.4 * len(body.split()) or kept.split()[-1].lower() in {"y", "o", "e", "u"}:
+            n_kept, n_all = len(kept.split()), len(body.split())
+            if not (n_kept >= 0.4 * n_all or (n_all <= 12 and n_kept >= 3)) \
+                    or kept.split()[-1].lower() in {"y", "o", "e", "u"} or _is_lead_in(kept):
                 continue
             return kept + "."
     return None

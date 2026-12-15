@@ -29,7 +29,7 @@ def test_swap_drug():
 
 
 def test_drop_clause():
-    assert drop_clause("Descanse dos días, y llame al médico.", RNG) == "Descanse dos días."
+    assert drop_clause("Descanse dos días, y llame a su médico.", RNG) == "Descanse dos días."
     assert drop_clause("Descanse.", RNG) is None
 
 
@@ -108,3 +108,26 @@ def test_dedupe_against_forces_near_duplicates_into_test():
              {"origin": "emea", "source": "Rest well at home.", "translation": "y", "split": None}]
     out = dedupe_against(pairs, ["Do not take more than 5 mg daily"])
     assert [p["split"] for p in out] == ["test", None]
+
+
+def test_drop_clause_keeps_short_clinical_omissions_but_not_lead_ins():
+    assert drop_clause("No tome alcohol, y llame a su médico si tiene fiebre.", RNG) == "No tome alcohol."
+    assert drop_clause("Por lo general, y además tome una dosis al día con agua durante todo el tratamiento "
+                       "completo en casa.", RNG) is None
+
+
+def test_change_number_units_ranges_and_no_percent():
+    assert change_number("el 50% de los pacientes", random.Random(0)) is None
+    assert change_number("dosis de 250 microgramos", random.Random(0)) == "dosis de 25 microgramos"
+    assert change_number("2 mg/24 h", random.Random(0)) in {"20 mg/24 h", "2 mg/240 h"}
+    assert change_number("125 y 250 mg", random.Random(0)) in {"1250 y 250 mg", "125 y 25 mg", "12 y 250 mg"}
+    assert change_number("durante 6 meses", random.Random(0)) == "durante 60 meses"
+
+
+def test_change_number_no_leading_zero():
+    assert change_number("contiene 0,7 ml", random.Random(0)) == "contiene 7 ml"
+
+
+def test_drop_negation_sin_becomes_con():
+    assert drop_negation("Tómelo sin comida.", random.Random(0)) == "Tómelo con comida."
+    assert drop_negation("Sin agua no lo tome.", random.Random(1)) in {"Con agua no lo tome.", "Sin agua lo tome."}
