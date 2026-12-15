@@ -31,7 +31,8 @@ test("app refuses an account that is not the team account (env or -c)", () => {
 });
 
 test("app always refuses the disallowed account, even when pinned to it", () => {
-  const r = runApp({ AWS_PROFILE: "team", CDK_DEFAULT_ACCOUNT: "573693339848", TEAM_ACCOUNT_ID: "573693339848" });
+  const r = runApp({ AWS_PROFILE: "team", CDK_DEFAULT_ACCOUNT: "777766665555", TEAM_ACCOUNT_ID: "777766665555",
+    DISALLOWED_ACCOUNT_IDS: "123412341234, 777766665555" });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /this account is not allowed for this project/);
 });

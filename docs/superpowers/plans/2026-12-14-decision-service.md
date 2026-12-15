@@ -70,7 +70,7 @@ export AWS_PROFILE=<team-profile> AWS_REGION=us-east-1
 aws sts get-caller-identity --query Account --output text
 ```
 
-Expected: the team account id the user confirms. Stop if it is `573693339848` (the user's personal account) or any work account.
+Expected: the team account id the user confirms. Stop if it is a personal or work account.
 
 - [ ] **Step 2: Check the GPU quota.**
 

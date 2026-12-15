@@ -10,7 +10,8 @@ const ctx = (key: string) => app.node.tryGetContext(key);
 const account = process.env.CDK_DEFAULT_ACCOUNT;
 const profile = process.env.AWS_PROFILE;
 const offlineSynth = process.env.CDK_OFFLINE_SYNTH === "1" && account === "111122223333";
-const DISALLOWED_ACCOUNTS = ["573693339848"];
+// Optional per-machine block list (e.g. a personal account): DISALLOWED_ACCOUNT_IDS=111,222
+const DISALLOWED_ACCOUNTS = (process.env.DISALLOWED_ACCOUNT_IDS ?? "").split(",").map((a) => a.trim()).filter(Boolean);
 if (account && DISALLOWED_ACCOUNTS.includes(account)) {
   throw new Error(`Account ${account}: this account is not allowed for this project. Switch AWS_PROFILE to the team profile.`);
 }
