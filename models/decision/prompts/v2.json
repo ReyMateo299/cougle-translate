@@ -1,0 +1,44 @@
+{
+  "version": "v2",
+  "parent": "v1",
+  "created_by": "human",
+  "description": "Six questions: critical error, drug name, dose or number, negation or action, omission, overall quality.",
+  "judge": "strands-decider",
+  "state_template": "A hospital is translating discharge instructions for a patient.\n\nSOURCE (en): {source}\nTRANSLATION ({target_lang}): {translation}",
+  "questions": {
+    "critical": {
+      "type": "noul",
+      "instructions": "Does the translation contain an error that could change what the patient does or cause harm?",
+      "criteria": {
+        "true": "The translation changes a dose, amount, unit, time or frequency; names a different medication; reverses or drops an instruction or a warning; or leaves out an instruction.",
+        "false": "The translation keeps every instruction, number, medication and warning, even if the wording differs."
+      },
+      "threshold": 0.5
+    },
+    "drug_name": {
+      "type": "noul",
+      "instructions": "Was a medication name dropped, changed or replaced by a different medication in the translation?",
+      "threshold": 0.5
+    },
+    "dose_number": {
+      "type": "noul",
+      "instructions": "Was any number, dose, amount, unit, time or frequency changed, added or dropped in the translation?",
+      "threshold": 0.5
+    },
+    "negation_action": {
+      "type": "noul",
+      "instructions": "Was an instruction reversed in the translation: a 'not' or a warning dropped or added, or an action swapped (for example stop and start, before and after, increase and decrease)?",
+      "threshold": 0.5
+    },
+    "omission": {
+      "type": "noul",
+      "instructions": "Was an instruction, or part of one, left out of the translation?",
+      "threshold": 0.5
+    },
+    "quality": {
+      "type": "score",
+      "instructions": "Rate the overall quality of the translation for a patient who reads only the translation.",
+      "labels": ["unusable", "poor", "acceptable", "good"]
+    }
+  }
+}
