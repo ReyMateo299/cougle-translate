@@ -1,0 +1,79 @@
+# Decision service (CDK)
+
+Two stacks ([design](../docs/superpowers/specs/2026-12-14-decision-service-design.md)):
+
+| Stack | What | Cost |
+|---|---|---|
+| `cougle-translate-dev-decider-endpoint` | Strands Decider E4B on `ml.g6.xlarge` | about $1/hour while it exists |
+| `cougle-translate-dev-decision-service` | API, Lambdas, Step Functions, S3, Model Registry, alarms | cents per day |
+
+## Every session
+
+```bash
+export AWS_PROFILE=<team profile> AWS_REGION=us-east-1
+aws sts get-caller-identity --query Account --output text   # must be the team account
+cd cdk && npm ci
+npx cdk deploy cougle-translate-dev-decision-service          # cheap; stays up between sessions
+npx cdk deploy cougle-translate-dev-decider-endpoint          # starts the $1/hour meter (10 to 15 minutes)
+python ../scripts/decision_smoke.py --api <ApiUrl>
+npx cdk destroy cougle-translate-dev-decider-endpoint         # right after the session
+bash ../scripts/decider-down.sh                                # confirms nothing is left
+```
+
+## Teardown policy
+
+The daily / end-of-session teardown destroys ONLY the endpoint stack. The service stack stays
+deployed between sessions (cents per day). Do not run `npx cdk destroy --all`: the service bucket
+and the Model Registry group have fixed names and are RETAINED on destroy, so a later
+`cdk deploy` of the service stack would fail with "already exists".
+
+### Full removal (end of project)
+
+1. Destroy the endpoint stack:
+   ```bash
+   npx cdk destroy cougle-translate-dev-decider-endpoint
+   ```
+2. Delete every model package in the group `cougle-translate-dev-decision-prompts`:
+   ```bash
+   for arn in $(aws sagemaker list-model-packages --region us-east-1 \
+       --model-package-group-name cougle-translate-dev-decision-prompts \
+       --query 'ModelPackageSummaryList[].ModelPackageArn' --output text); do
+     aws sagemaker delete-model-package --region us-east-1 --model-package-name "$arn"
+   done
+   ```
+3. Switch the bucket and group to delete + auto-empty, then destroy the service stack:
+   ```bash
+   npx cdk deploy cougle-translate-dev-decision-service -c purge=true
+   npx cdk destroy cougle-translate-dev-decision-service -c purge=true
+   ```
+4. Confirm nothing is left: `bash ../scripts/decider-down.sh`
+
+## Labeled examples
+
+```bash
+python -m evaluation.labeled.build_labeled_set --bucket <BucketName output> --review 10
+```
+
+- Build with Amazon Translate enabled (the default) for the live session, so dev and test both
+  contain patient-style sentences.
+- `--no-translate --claude 0` is the offline / no-AWS mode.
+- drug_name examples are few offline; raise `--prescriptions` to get more.
+
+## Prompt versions
+
+- `GET /prompts`, `GET /prompts/{version}`: public.
+- `POST /prompts`, `POST /prompts/{version}/promote`, `POST /prompts/evaluate`: IAM (SigV4), see `scripts/decision_smoke.py`.
+- Loop 2 also starts from the alarms `cougle-translate-dev-decision-rule-disagreement` and `-flag-rate`.
+- Run records: `s3://<BucketName>/runs/<run_id>/summary.json`.
+
+### Prompt versions: things to know
+
+- Editing `models/decision/prompts/v2.json` after the first deploy does not change the registered
+  v2. Publish a new version (`POST /prompts`) instead.
+- Version numbers can skip (for example v3 missing) if a registration failed midway.
+- Auto-revision candidates are always `PendingManualApproval`; only `POST /prompts/{v}/promote`
+  makes a version live.
+
+## Tests
+
+`npm test` (CDK, no AWS), and `pytest` at the repo root (Python, no AWS).

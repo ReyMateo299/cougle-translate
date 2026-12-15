@@ -38,6 +38,9 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `models/translation/` | Translation model client |
 | `models/decision/` | Deterministic checks, the judge (Strands Decider), versioned prompts |
 | `api/` | Live request path: the Lambda behind API Gateway ([details](api/README.md)) |
+| `decision_service/` | Decision service Lambdas: `/judge`, prompt registry, revision loop ([design](docs/superpowers/specs/2026-12-14-decision-service-design.md)) |
+| `cdk/` | CDK app for the decision model endpoint and decision service ([details](cdk/README.md)) |
+| `evaluation/labeled/` | Builds labeled examples (correct and broken translations) for scoring prompt versions |
 | `ui/` | Demo web page (`ui/index.html`, open it in a browser) |
 | `docs/` | Requirements and architecture |
 | `evaluation/` | Scoring prompt versions on labeled translation errors |
