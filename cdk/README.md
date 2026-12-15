@@ -86,8 +86,14 @@ python -m evaluation.labeled.build_labeled_set --bucket <BucketName> --review 10
 
 - Build with Amazon Translate enabled (the default) for the live session, so dev and test both
   contain patient-style sentences.
-- `--no-translate --claude 0` is the offline / no-AWS mode.
+- `--no-translate --llm 0` is the offline / no-AWS mode.
 - drug_name examples are few offline; raise `--prescriptions` to get more.
+
+## LLM on Bedrock
+
+The loop 2 rewrite and the `--llm` labeled-data injection call an LLM on Bedrock (default Mistral Large 3,
+set `bedrock_model_id` in `cdk.json`) through the Converse API. The rewrite role gets `bedrock:InvokeModel` on
+that one model's ARN only. See the top-level README for switching models.
 
 ## Prompt versions
 

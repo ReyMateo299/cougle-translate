@@ -20,7 +20,7 @@ This branch adds:
    with evaluation scores and human approval.
 4. **Revision (loop 2):** a Step Functions workflow that scores the live question set on
    labeled examples and, if it scores poorly, produces a better candidate (threshold retune,
-   then a Claude rewrite on Bedrock) and registers it for human approval.
+   then an LLM rewrite on Bedrock: default Mistral Large 3, set `bedrock_model_id`) and registers it for human approval.
 5. **Labeled data:** a script that builds labeled examples (correct translations and copies
    with injected errors) from the team's example data.
 
@@ -204,7 +204,7 @@ context values; if Santiago prefers to own the alarms, the stack accepts an alar
 ```
 
 `error_type`: `drug_name`, `dose_number`, `negation_action`, `omission`, or `null`.
-`injected_by`: `rule`, `claude` or `null`. `split`: `dev` (revision tunes on it) or `test`
+`injected_by`: `rule`, `llm` or `null`. `split`: `dev` (revision tunes on it) or `test`
 (acceptance only, never shown to the LLM).
 
 ## Labeled data builder (`evaluation/labeled/build_labeled_set.py`)
@@ -217,7 +217,7 @@ context values; if Santiago prefers to own the alarms, the stack accepts an alar
    Translate. These count as correct after a spot check (`--review` prints a sample).
 3. **Rule-injected errors:** change a number or unit, delete a negation, swap a drug name
    for another from the same dataset, drop a clause. Each copy records the error type.
-4. **Claude-injected errors:** a smaller batch of subtle errors from Claude on Bedrock
+4. **LLM-injected errors:** a smaller batch of subtle errors from an LLM on Bedrock (default Mistral Large 3, set `bedrock_model_id`)
    (frequency or timing changes, before/after meals, route changes), returned as JSON with
    error type; malformed output is discarded.
 5. **Split** by source sentence (every copy of a sentence lands in the same split).
@@ -239,7 +239,7 @@ alarm-started run every 6 hours). One run at a time.
 3. **Retune thresholds** from the step 2 probabilities (no model calls): per question, sweep
    0.10 to 0.90 by 0.05 (coordinate search), maximizing recall with false alarms <= target.
    If both targets are met, this is the candidate; go to 5.
-4. **Claude rewrite** (Bedrock; model id is a context value): input is the current prompt
+4. **LLM rewrite** (an LLM on Bedrock, default Mistral Large 3; `bedrock_model_id` is a context value, called through the Converse API, authorized by `bedrock:InvokeModel` on that model's ARN): input is the current prompt
    file, its scores, up to 20 missed and 10 falsely flagged `dev` examples. Output is a new
    prompt file; it may reword instructions and criteria and add questions; it may not remove
    `critical`, exceed 10 questions, or see `test` examples. Invalid output is rejected. Each
@@ -251,11 +251,11 @@ alarm-started run every 6 hours). One run at a time.
    alarms near 0, so the rule above rejected a retune from recall 0.20 to 0.99). Otherwise
    record "no improvement". Registration never makes a version live; a person promotes it.
 6. **Record** everything in `s3://<bucket>/runs/<run_id>/`: scores, candidate prompts,
-   Claude's stated reasoning, decision. Emit loop 2 metrics.
+   the model's stated reasoning, decision. Emit loop 2 metrics.
 
 Nothing goes live without a person promoting it (flow 3).
 
-## Where Claude is used
+## Where the LLM is used
 
 | Where | When | In the live path? |
 |---|---|---|
@@ -275,7 +275,7 @@ Live judging is Strands Decider only.
 ## Testing
 
 - **Python (pytest, free):** prompt validation; Strands Decider request building and response
-  parsing; flagging and rule agreement; scoring math; threshold sweep; Claude output
+  parsing; flagging and rule agreement; scoring math; threshold sweep; LLM output
   validation; acceptance rule; labeled data injection and splitting. AWS clients are small
   hand-written fakes (SageMaker, SSM, S3, SageMaker runtime), as in `tests/test_live_path.py`.
 - **CDK (`node:test` + CDK assertions, free):** synthesized templates have the expected resources; write routes
@@ -289,7 +289,7 @@ Live judging is Strands Decider only.
 ## Cost
 
 Endpoint `ml.g6.xlarge` about $1 per hour while it exists. Everything else is cents per day.
-Claude on Bedrock: a few cents per rewrite attempt and per data build. Ten hours of testing
+An LLM on Bedrock (Mistral Large 3): a few cents per rewrite attempt and per data build. Ten hours of testing
 plus the demo: about $15 to $20.
 
 ## Risks to check first
@@ -298,7 +298,7 @@ plus the demo: about $15 to $20.
    Tell the account owner before the first endpoint deploy.
 2. Whether SageMaker accepts the registry entry form above.
 3. E4B v2 on the DLC image on `ml.g6.xlarge`, and a Spanish sanity check on a few EMEA pairs.
-4. Which Claude model the team account can call on Bedrock.
+4. Which Bedrock text model the team account can call. Resolved: the account has no Claude Marketplace agreement, so the default is `mistral.mistral-large-3-675b-instruct` (on-demand, us-east-1). Any on-demand text model that returns JSON and handles Spanish works by changing `bedrock_model_id`.
 5. Presentations are December 16. Build order: endpoint and `/judge`, then registry and
    promote, then labeled data and loop 2, then alarms.
 
