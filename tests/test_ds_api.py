@@ -1,7 +1,7 @@
 import json
 
 from decision_service.api import ApiService, handler
-from ds_fakes import FakeRuntime, decider_answer, make_deps, seed_v2
+from ds_fakes import FakeRuntime, client_error, decider_answer, make_deps, seed_v2
 
 
 def _event(route, body=None, **path):
@@ -100,3 +100,65 @@ def test_live_prompt_is_cached_for_30_seconds():
 def test_unknown_route_is_404():
     service, *_ = _service()
     assert _call(service, "DELETE /prompts")[0] == 404
+
+
+JUDGE_BODY = {"source": "Rest.", "translation": "Descanse."}
+
+
+def test_judge_503_when_ssm_parameter_missing():
+    service, deps, lines = _service()
+    del deps.ssm.params[deps.settings.live_param]
+    status, body = _call(service, "POST /judge", JUDGE_BODY)
+    assert status == 503 and body == {"error": "decision model unavailable"}
+    metrics = json.loads(lines[-1])
+    assert metrics["JudgeUnavailable"] == 1 and metrics["PromptVersion"] == "unknown"
+
+
+def test_judge_503_when_live_version_has_no_prompt():
+    service, deps, _ = _service()
+    deps.ssm.params[deps.settings.live_param] = "v9"
+    status, body = _call(service, "POST /judge", JUDGE_BODY)
+    assert status == 503 and body == {"error": "decision model unavailable"}
+
+
+def test_base64_body_is_decoded():
+    import base64
+    service, *_ = _service()
+    event = _event("POST /judge")
+    event["body"] = base64.b64encode(json.dumps(JUDGE_BODY).encode()).decode()
+    event["isBase64Encoded"] = True
+    assert handler(event, service=service)["statusCode"] == 200
+
+
+def test_malformed_base64_body_is_400():
+    service, *_ = _service()
+    event = {"routeKey": "POST /judge", "body": "!!!", "isBase64Encoded": True}
+    assert handler(event, service=service)["statusCode"] == 400
+
+
+def test_aws_client_error_becomes_502(monkeypatch):
+    service, deps, _ = _service()
+
+    def boom(**kwargs):
+        raise client_error("ValidationException", "StartExecution")
+
+    monkeypatch.setattr(deps.sfn, "start_execution", boom)
+    status, body = _call(service, "POST /prompts/evaluate")
+    assert status == 502 and body == {"error": "upstream AWS error", "code": "ValidationException"}
+
+
+def test_create_prompt_ignores_caller_created_by():
+    service, deps, _ = _service()
+    v3 = deps.registry().get_prompt("v2") | {"version": "v3", "parent": "v2", "created_by": "agent"}
+    assert _call(service, "POST /prompts", v3)[0] == 201
+    assert deps.registry().describe("v3")["created_by"] == "human"
+
+
+def test_promote_invalidates_cache_within_container():
+    service, deps, _ = _service()
+    service.clock = lambda: 0.0
+    assert _call(service, "POST /judge", JUDGE_BODY)[1]["prompt_version"] == "v2"
+    v3 = deps.registry().get_prompt("v2") | {"version": "v3", "parent": "v2"}
+    assert _call(service, "POST /prompts", v3)[0] == 201
+    assert _call(service, "POST /prompts/{version}/promote", version="v3")[0] == 200
+    assert _call(service, "POST /judge", JUDGE_BODY)[1]["prompt_version"] == "v3"

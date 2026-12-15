@@ -7,9 +7,13 @@ IAM:     POST /prompts, POST /prompts/{version}/promote, POST /prompts/evaluate
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import time
+import traceback
 from typing import Any, Callable
+
+from botocore.exceptions import ClientError
 
 from decision_service.decider import DeciderUnavailable, build_request, judge_result
 from decision_service.metrics import emf_line, judge_metrics
@@ -63,15 +67,21 @@ class ApiService:
         if checks is not None and (not isinstance(checks, dict) or not all(isinstance(v, bool) for v in checks.values())):
             raise BadRequest("checks must map check names to true (passed) or false (failed).")
 
-        prompt = self.live_prompt()
         start = time.perf_counter()
+        try:
+            prompt = self.live_prompt()
+        except (ClientError, UnknownVersion) as exc:
+            print(f"judge: prompt registry unavailable: {type(exc).__name__}: {exc}")
+            latency = round((time.perf_counter() - start) * 1000, 1)
+            self.emit(emf_line({"PromptVersion": "unknown"}, judge_metrics(None, latency)))
+            return 503, {"error": "decision model unavailable"}
         try:
             response = self.deps.decider().invoke(build_request(prompt, source, translation, target_lang))
             result = judge_result(prompt, response, checks)
         except DeciderUnavailable:
             latency = round((time.perf_counter() - start) * 1000, 1)
             self.emit(emf_line({"PromptVersion": prompt["version"]}, judge_metrics(None, latency)))
-            return 503, {"error": "decision model unavailable", "prompt_version": prompt["version"]}
+            return 503, {"error": "decision model unavailable"}
         result["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
         self.emit(emf_line({"PromptVersion": prompt["version"]}, judge_metrics(result, result["latency_ms"])))
         return 200, result
@@ -93,7 +103,7 @@ class ApiService:
         return 200, self.registry.describe(version)
 
     def create_prompt(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        prompt = validate_prompt({"created_by": "human", **body})
+        prompt = validate_prompt({**body, "created_by": "human"})
         self.registry.register(prompt)
         return 201, {"version": prompt["version"], "status": "PendingManualApproval"}
 
@@ -121,7 +131,10 @@ def _service() -> ApiService:
 def _body(event: dict[str, Any]) -> dict[str, Any]:
     raw = event.get("body") or "{}"
     if event.get("isBase64Encoded"):
-        raw = base64.b64decode(raw).decode("utf-8")
+        try:
+            raw = base64.b64decode(raw).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            raise BadRequest("Body is not valid base64 UTF-8.") from None
     try:
         body = json.loads(raw)
     except json.JSONDecodeError:
@@ -163,3 +176,10 @@ def handler(event: dict[str, Any], context: Any = None, service: ApiService | No
         return _response(400, {"error": str(exc)})
     except UnknownVersion as exc:
         return _response(404, {"error": f"Unknown prompt version {exc}"})
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "Unknown")
+        print(f"{route}: upstream AWS error {code}")
+        return _response(502, {"error": "upstream AWS error", "code": code})
+    except Exception:
+        print(traceback.format_exc())
+        return _response(500, {"error": "internal error"})
