@@ -145,7 +145,10 @@ export class DecisionServiceStack extends Stack {
     start.addToRolePolicy(new iam.PolicyStatement({ actions: ["sagemaker:DescribeEndpoint"], resources: [endpointArn] }));
     start.addToRolePolicy(new iam.PolicyStatement({ actions: ["states:ListExecutions"], resources: [stateMachineArn] }));
     api.addToRolePolicy(new iam.PolicyStatement({ actions: ["states:StartExecution"], resources: [stateMachineArn] }));
-    rewrite.addToRolePolicy(new iam.PolicyStatement({ actions: props.bedrockActions, resources: ["*"] }));
+    rewrite.addToRolePolicy(new iam.PolicyStatement({
+      actions: props.bedrockActions,
+      resources: [`arn:aws:bedrock:${this.region}::foundation-model/${props.bedrockModelId}`],
+    }));
 
     // ---- seed prompt version -----------------------------------------------------------
     const seedFile = path.join(props.repoRoot, "models", "decision", "prompts", `${props.seedVersion}.json`);

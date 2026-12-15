@@ -20,8 +20,8 @@ function template(purge = false) {
     modelRevision: "main",
     modelDataUri: names.modelDataUri("111122223333", "main"),
     seedVersion: "v2",
-    bedrockModelId: "anthropic.claude-opus-5-5",
-    bedrockActions: ["bedrock-mantle:CreateInference"],
+    bedrockModelId: "mistral.mistral-large-3-675b-instruct",
+    bedrockActions: ["bedrock:InvokeModel"],
     recallTarget: 0.9, faTarget: 0.15, maxAttempts: 3, alarmCooldownHours: 6,
     disagreementThreshold: 0.3, flagRateThreshold: 0.5, minJudged: 20, purge,
   });
@@ -112,17 +112,25 @@ test("model packages point at model-ref/ in the service bucket, not the endpoint
   });
 });
 
-test("rewrite function may call Bedrock Mantle", () => {
+test("rewrite function may invoke only the configured Bedrock model", () => {
   const t = template();
   const fns = t.findResources("AWS::Lambda::Function", { Properties: { Handler: "decision_service.revision.rewrite" } });
   const roleId = Object.values(fns)[0].Properties.Role["Fn::GetAtt"][0];
   t.hasResourceProperties("AWS::IAM::Policy", {
     Roles: [{ Ref: roleId }],
-    PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Action: "bedrock-mantle:CreateInference" })]) },
+    PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+      Action: "bedrock:InvokeModel",
+      Resource: "arn:aws:bedrock:us-east-1::foundation-model/mistral.mistral-large-3-675b-instruct",
+    })]) },
   });
 });
 
-test("cdk.json grants bedrock-mantle:CreateInference", () => {
+test("no policy grants a bedrock-mantle action", () => {
+  assert.ok(!JSON.stringify(template().toJSON()).includes("bedrock-mantle"));
+});
+
+test("cdk.json grants bedrock:InvokeModel on Mistral Large 3", () => {
   const cdkJson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "cdk.json"), "utf8"));
-  assert.deepEqual(cdkJson.context.bedrock_actions, ["bedrock-mantle:CreateInference"]);
+  assert.deepEqual(cdkJson.context.bedrock_actions, ["bedrock:InvokeModel"]);
+  assert.equal(cdkJson.context.bedrock_model_id, "mistral.mistral-large-3-675b-instruct");
 });
