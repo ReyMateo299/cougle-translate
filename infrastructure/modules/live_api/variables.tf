@@ -91,3 +91,16 @@ variable "embed_dimensions" {
   type        = number
   default     = 512
 }
+
+# ── clinical NER (Amazon Comprehend Medical, models/ner/client.py) ───────────
+variable "ner_enabled" {
+  description = "Turn on pre-translation clinical NER (Amazon Comprehend Medical DetectEntitiesV2) for drug and dosage verification."
+  type        = bool
+  default     = false
+}
+
+variable "ner_min_score" {
+  description = "Minimum Comprehend Medical confidence score (0-1) to keep an extracted clinical entity"
+  type        = number
+  default     = 0.5
+}

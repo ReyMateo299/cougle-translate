@@ -72,7 +72,7 @@ def _from_ddb(attr: dict[str, Any]) -> Any:
 
 
 JSON_FIELDS = ("judge",)
-JSON_LIST_FIELDS = ("references",)  # lists of objects, each element stored as JSON text
+JSON_LIST_FIELDS = ("references", "entities")  # lists of objects, each element stored as JSON text
 
 
 def _item_to_dict(item: dict[str, Any]) -> dict[str, Any]:
@@ -114,6 +114,7 @@ def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[
         "flag_source": flag_source,
         "prompt_version": prompt_version,
         "judge": judge,
+        "entities": list(sentence.get("entities") or []),
         "context": context,
         "references": list(references or []),
     }

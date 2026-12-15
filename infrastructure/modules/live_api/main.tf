@@ -34,6 +34,7 @@ locals {
   # Files the Lambdas import. boto3 comes with the Lambda runtime.
   package_files = concat(
     tolist(fileset(var.source_root, "api/*.py")),
+    tolist(fileset(var.source_root, "models/ner/*.py")),
     ["models/decision/checks.py", "models/translation/client.py", "data/cleaner.py"],
   )
 
@@ -43,6 +44,10 @@ locals {
     MEMORY_INDEX         = var.memory_index_name
     EMBED_MODEL_ID       = var.embed_model_id
     EMBED_DIMENSIONS     = tostring(var.embed_dimensions)
+  })
+  ner_env = tomap({
+    NER_ENABLED   = "true"
+    NER_MIN_SCORE = tostring(var.ner_min_score)
   })
 
   lambda_assume_role = jsonencode({
@@ -162,9 +167,22 @@ resource "aws_iam_role_policy" "translate_memory" {
   })
 }
 
+# Separate inline policy, so clinical NER can be switched off without touching the base role.
+resource "aws_iam_role_policy" "translate_ner" {
+  count = var.ner_enabled ? 1 : 0
+  name  = "translate-ner"
+  role  = aws_iam_role.translate.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Sid = "ComprehendMedical", Effect = "Allow", Action = "comprehendmedical:DetectEntitiesV2", Resource = "*" },
+    ]
+  })
+}
+
 resource "aws_lambda_function" "translate" {
   function_name    = "${local.name}-translate"
-  description      = "POST /translate: translation memory, Amazon Translate, rule checks, decision service judge, review items"
+  description      = "POST /translate: translation memory, clinical NER, Amazon Translate, rule checks, decision service judge, review items"
   role             = aws_iam_role.translate.arn
   runtime          = "python3.12"
   handler          = "api.handler.lambda_handler"
@@ -174,16 +192,25 @@ resource "aws_lambda_function" "translate" {
   memory_size      = 256
 
   environment {
-    variables = merge({
-      JUDGE_API_URL     = var.judge_api_url
-      REVIEW_TABLE      = aws_dynamodb_table.reviews.name
-      LOG_BUCKET        = var.data_bucket_name
-      LOG_PREFIX        = var.log_prefix
-      METRICS_NAMESPACE = "COUGleTranslate/Live"
-    }, var.memory_enabled ? local.memory_env : {})
+    variables = merge(
+      {
+        JUDGE_API_URL     = var.judge_api_url
+        REVIEW_TABLE      = aws_dynamodb_table.reviews.name
+        LOG_BUCKET        = var.data_bucket_name
+        LOG_PREFIX        = var.log_prefix
+        METRICS_NAMESPACE = "COUGleTranslate/Live"
+      },
+      var.memory_enabled ? local.memory_env : {},
+      var.ner_enabled ? local.ner_env : {},
+    )
   }
 
-  depends_on = [aws_cloudwatch_log_group.translate, aws_iam_role_policy.translate, aws_iam_role_policy.translate_memory]
+  depends_on = [
+    aws_cloudwatch_log_group.translate,
+    aws_iam_role_policy.translate,
+    aws_iam_role_policy.translate_memory,
+    aws_iam_role_policy.translate_ner,
+  ]
 }
 
 # ── reviews Lambda: GET /reviews, POST /reviews/{id} ─────────────────────────
