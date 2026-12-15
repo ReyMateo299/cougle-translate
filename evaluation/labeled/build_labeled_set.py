@@ -9,7 +9,7 @@ Sources (team data, no patient data):
 Sentences without Spanish are translated with Amazon Translate. Each correct pair gets rule-injected
 broken copies (inject.py) and, optionally, subtler copies from an LLM on Bedrock. Every copy of a
 sentence lands in the same split. Output: <out>/dev.jsonl and <out>/test.jsonl, optionally uploaded
-to s3://<bucket>/labeled/. Do not commit the output (team rule: no data in git).
+to s3://<bucket>/labeled/. A snapshot is committed in data/labeled/ (see data/README.md).
 
     python -m evaluation.labeled.build_labeled_set --review 10
     python -m evaluation.labeled.build_labeled_set --bucket <service bucket>
