@@ -36,7 +36,7 @@ A pretrained, AWS-managed model, used as is (no fine-tuning). Leaning toward **A
 | Data ingest through monitoring | EMEA in S3 through CloudWatch | planned |
 | Pipeline: prep, train, evaluate, deploy | SageMaker Pipelines running the lifecycle above | **"training" = prompt versioning: confirm with instructor** |
 | Model Registry | SageMaker Model Registry, one entry per prompt version | verify it accepts a prompt-only entry |
-| Feature or vector store | Translation memory in Amazon S3 Vectors: reviewer-verified translations, exact matches reused, near matches shown to reviewers only (api/README.md) | built |
+| Feature or vector store | Vector store of labeled examples, retrieved into the Jev prompt | **extra component, proposed** |
 | Model monitoring | CloudWatch metrics and alarms by prompt version | planned |
 | API Gateway | API Gateway and Lambda | planned |
 | Unique service or approach | Jev decision model with versioned prompts | planned |
