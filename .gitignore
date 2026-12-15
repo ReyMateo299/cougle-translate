@@ -26,3 +26,9 @@ data/clean/
 
 # Labeled examples (built by evaluation/labeled/build_labeled_set.py; they live in S3)
 evaluation/labeled/out/
+
+# CDK
+cdk/node_modules/
+cdk/cdk.out/
+cdk/.build/
+cdk/cdk.context.json
