@@ -12,7 +12,7 @@ ui/index.html ─► HTTP API (Terraform, infrastructure/modules/live_api)
                   │                         ─► decision service POST /judge (Andrew's CDK stack)
                   │     pass:   rule checks pass and /judge doesn't flag it
                   │     review: a rule check fails, or /judge flags it ─► review table (DynamoDB)
-                  │     /judge unavailable: the rule checks decide on their own
+                  │     /judge unavailable: unjudged machine translations need human review
                   │     every request ─► S3 record (monitoring/requests/) + CloudWatch metrics
                   │
                   └─ GET /reviews, POST /reviews/{id} ─► reviews Lambda (api/reviews_handler.py)
@@ -32,7 +32,7 @@ curl -s -X POST "$API/translate" -H 'content-type: application/json' \
 
 The response has:
 
-- **Overall:** `verdict` (`pass` or `review`), the full `translation`, and `prompt_version`, the decision service's live version, or `rules-only`.
+- **Overall:** `verdict` (`pass` or `review`), the full `translation`, and `prompt_version`, the decision service's live version, `rules-only` for requests with zero judgments, or `memory-only` for requests answered entirely from verified memory.
 - **`judge_status`:** `ok`, `partial` or `unavailable`.
 - **`review_ids`:** the review items created for this request.
 - **One entry per sentence:** its translation, verdict and `reasons`, plus the judge's flagged questions and probabilities. `origin` is `machine` (translated and checked now) or `memory` (reused, with `memory`: `review_id`, `reviewer`, `decided_at`); see [Translation memory](#translation-memory-vector-store).
@@ -44,7 +44,7 @@ Bad input returns 400. Spanish (`es`) is the only target. There's a limit of 15 
 
 - **The request:** each sentence is sent with the three rule-check results `/judge` compares against (`numbers`, `negation`, `length`).
 - **Prompt versions:** the decision service owns them. Promoting a version in its registry changes `/translate` with no deploy here.
-- **Fallback:** a 503, a timeout or no configured URL means the rule checks decide on their own. After the first failure in a request, `/translate` stops calling `/judge` for the rest of it.
+- **Fallback:** if `/judge` is unavailable or returns an unusable response, every fresh machine translation without a judgment requires human review. After the first failure, `/translate` skips further judge calls in that request. Earlier judgments still apply. Exact matches already verified by a reviewer remain eligible for reuse.
 
 ## Human review
 
@@ -142,7 +142,7 @@ Metrics go to the `COUGleTranslate/Live` namespace, by `PromptVersion` and overa
 |---|---|---|---|
 | P2 | Translate Lambda errors | `AWS/Lambda Errors` ≥ 1 in 5 min | On-call |
 | P2 | Live API 5xx | `AWS/ApiGateway 5xx` ≥ 3 in 5 min | On-call |
-| P3 | Decision service unavailable | `JudgeFailures` ≥ 3 in 15 min (running on rule checks only) | Team chat and ticket |
+| P3 | Decision service unavailable | `JudgeFailures` ≥ 3 in 15 min (unjudged machine translations require review) | Team chat and ticket |
 | P3 | Slow translations | p95 `LatencyMs` > 20 s for 15 min | Team chat and ticket |
 | P3 | Glue job failed | EventBridge: EMEA ingest or clean job `FAILED`, `TIMEOUT` or `ERROR` | Team chat and ticket |
 | P4 | Reviewers overturning the judge | `JudgeFalseAlarms` ≥ 5 a day | Ticket: score the live prompt version and consider a revision loop run |
@@ -159,7 +159,7 @@ Metrics go to the `COUGleTranslate/Live` namespace, by `PromptVersion` and overa
    aws cloudformation describe-stacks --stack-name cougle-translate-dev-decision-service \
      --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text
    ```
-2. **Terraform:** put that URL in `terraform.tfvars` as `judge_api_url`. Without it, `/translate` runs on rule checks only. Then `terraform apply`.
+2. **Terraform:** put that URL in `terraform.tfvars` as `judge_api_url`. With an empty URL, every fresh machine translation requires human review. Then `terraform apply`.
 3. **Reviewer passcode:** Terraform creates it as a placeholder, so reviews stay locked until you set it. Its value is never in git or Terraform state.
 
    ```bash

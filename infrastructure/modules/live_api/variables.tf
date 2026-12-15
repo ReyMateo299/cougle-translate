@@ -38,7 +38,7 @@ variable "labeled_prefix" {
 }
 
 variable "judge_api_url" {
-  description = "Base URL of the decision service API (CloudFormation output ApiUrl of the decision-service stack). Empty: /translate uses the rule checks only."
+  description = "Base URL of the decision service API (CloudFormation output ApiUrl of the decision-service stack). Empty: every fresh machine translation requires human review."
   type        = string
   default     = ""
 }

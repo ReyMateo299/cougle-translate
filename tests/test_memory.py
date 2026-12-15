@@ -198,6 +198,34 @@ def test_mixed_request_counts_only_fresh_sentences():
     assert m["MemoryHits"] == 1
 
 
+def test_outage_still_reuses_reviewer_verified_memory():
+    memory = make_memory()
+    seed(memory, "Do not drive.", "No conduzca.")
+    service, translator, _, lines, _ = make_service(
+        memory, {"Rest today.": "Descanse hoy."}, FakeJudge(down=True),
+    )
+    store = ReviewStore("reviews", FakeDynamo())
+    service.reviews = store
+    review_service = ReviewService({"PASSCODE_PARAM": "/p"}, store=store, ssm=FakeSSM(), emit=lines.append)
+
+    body = translate(service, "Rest today. Do not drive.")
+
+    assert body["judge_status"] == "unavailable" and body["verdict"] == "review"
+    assert [s["origin"] for s in body["sentences"]] == ["machine", "memory"]
+    assert [s["verdict"] for s in body["sentences"]] == ["review", "pass"]
+    assert translator.calls == ["Rest today."]
+    status, pending = review_call(review_service, "GET /reviews")
+    assert status == 200
+    (item,) = pending["items"]
+    assert item["source"] == "Rest today." and item["flag_source"] == "fallback"
+    assert body["review_ids"] == [item["review_id"]]
+    status, decided = review_call(review_service, "POST /reviews/{id}", review_id=item["review_id"],
+                                  body={"action": "approve", "reviewer": "Ana"})
+    assert status == 200 and decided["status"] == "approved"
+    assert json.loads(lines[0])["MemoryHits"] == 1
+    assert json.loads(lines[1])["RuleFalseAlarms"] == 0
+
+
 # ---- near misses are NEVER reused ------------------------------------------------------------
 NEAR_MISSES = [
     (("Take 50 mg of warfarin daily.", "Tome 50 mg de warfarina al día."),

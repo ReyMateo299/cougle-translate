@@ -7,14 +7,18 @@ human reviewer already approved or corrected is reused, if the rule checks also 
 Amazon Translate, no /judge, no review ("origin": "memory"). Near matches are never reused.
 Otherwise ("origin": "machine"): Amazon Translate, the deterministic rule checks, then the
 decision service's POST /judge (Andrew's stack), which answers with its live prompt version. A sentence passes when
-the rule checks pass and /judge does not flag it. When /judge is unavailable (503, timeout, not
-configured), the rule checks decide on their own and the response says so.
+the rule checks pass and /judge does not flag it.
+
+When /judge is unavailable, every fresh sentence without a judgment requires human review,
+even if the rule checks pass. If /judge fails partway through a request, earlier judgments
+still apply. Exact matches verified by a human reviewer are eligible for reuse.
 
 Every sentence sent to review becomes an item in the review table for a human translator
 (api/reviews_handler.py). Every request is logged to S3 and reported to CloudWatch.
 
 Settings (environment variables, set by Terraform):
-  JUDGE_API_URL          decision service base URL (its CloudFormation output ApiUrl); empty = rules only
+  JUDGE_API_URL          decision service base URL (its CloudFormation output ApiUrl); empty = every
+                         fresh sentence goes to human review
   REVIEW_TABLE           DynamoDB table of review items
   LOG_BUCKET, LOG_PREFIX where request records are written
   METRICS_NAMESPACE      CloudWatch namespace
@@ -45,7 +49,8 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 DEMO_NOTICE = "Demo only. Do not enter patient information."
-RULES_ONLY = "rules-only"
+RULES_ONLY = "rules-only"  # PromptVersion when /judge answered no fresh sentence of the request
+FALLBACK_REASON = "Decision model unavailable. Human review required."
 MEMORY_ONLY = "memory-only"  # PromptVersion of a request answered entirely from translation memory
 
 
@@ -111,9 +116,11 @@ class LiveService:
                     judge_ms += judgment.latency_ms
                     versions.append(judgment.prompt_version)
                 except JudgeUnavailable as exc:
-                    # Don't wait on a down endpoint for every sentence; the rule checks decide.
+                    # Skip further judge calls for this request.
                     judge, judge_error = None, str(exc)
-            if judgment is not None and judgment.flagged:
+            if judgment is None:
+                reasons.append(FALLBACK_REASON)
+            elif judgment.flagged:
                 reasons.append(judgment.reason())
 
             results.append(
@@ -125,6 +132,7 @@ class LiveService:
                     "reasons": reasons,
                     "checks_passed": checks.passed,
                     "origin": "machine",
+                    "judge_unavailable": judgment is None,
                     "judge": None
                     if judgment is None
                     else {
@@ -205,11 +213,12 @@ class LiveService:
         for sentence in record["sentences"]:
             if sentence["verdict"] != "review":
                 continue
+            version = RULES_ONLY if sentence["judge_unavailable"] else record["prompt_version"]
             item = new_review_item(
                 request_id=record["request_id"],
                 sentence=sentence,
                 context=sentences,
-                prompt_version=record["prompt_version"],
+                prompt_version=version,
                 target_lang=record["target_lang"],
                 references=self._references(sentence["source"], record["target_lang"], stats),
             )
@@ -257,6 +266,8 @@ class LiveService:
             "CheckFailures": (sum(not s["checks_passed"] for s in sentences), "Count"),
             "JudgeFlags": (sum(s["judge"]["flagged"] for s in judged), "Count"),
             "JudgeFailures": (int(record["judge_error"] is not None), "Count"),
+            # Sent to review only because /judge was unavailable (every rule check passed).
+            "FallbackReviews": (sum(s["judge_unavailable"] and s["checks_passed"] for s in sentences), "Count"),
             "ReviewsCreated": (len(record["review_ids"]), "Count"),
             "MemoryHits": (stats["memory_hits"], "Count"),
             "MemoryErrors": (stats["memory_errors"], "Count"),

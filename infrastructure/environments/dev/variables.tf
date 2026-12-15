@@ -17,7 +17,7 @@ variable "aws_region" {
 }
 
 variable "judge_api_url" {
-  description = "Decision service base URL: the ApiUrl output of the cougle-translate-dev-decision-service CDK stack. Empty: /translate uses rule checks only."
+  description = "Decision service base URL: the ApiUrl output of the cougle-translate-dev-decision-service CDK stack. Empty: every fresh machine translation requires human review."
   type        = string
   default     = ""
 }

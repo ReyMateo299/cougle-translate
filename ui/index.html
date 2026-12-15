@@ -184,7 +184,7 @@ function memoryText(s) {
 }
 
 function judgeText(s) {
-  if (!s.judge) return "rule checks only";
+  if (!s.judge) return "Decision model unavailable";
   const j = s.judge;
   if (!j.flagged) return `judge ${esc(j.prompt_version)}: no error (${pct(j.probabilities.critical)})`;
   const qs = j.flagged_questions.filter((q) => q !== "critical");
@@ -198,8 +198,9 @@ function renderTranslation(r) {
       <td>${s.origin === "memory" ? memoryText(s) : `${badge(s.verdict)}<div class="meta">${judgeText(s)}</div>`}</td>
       <td>${s.reasons.length ? `<ul class="reasons">${s.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</td>
     </tr>`).join("");
-  const fallback = r.judge_status === "ok" ? "" :
-    `<div class="warn">Decision model ${r.judge_status === "partial" ? "stopped answering partway" : "unavailable"}: sentences without a judge answer were checked by rules only.</div>`;
+  const unjudged = r.sentences.filter((s) => s.origin !== "memory" && !s.judge);
+  const fallback = unjudged.length ?
+    `<div class="warn">The decision model ${r.judge_status === "partial" ? "stopped answering partway through this note" : "is unavailable"}. ${unjudged.every((s) => s.verdict === "review") ? "Every fresh sentence without a judgment requires human review." : "The API returned a pass without a judgment."}</div>` : "";
   const queued = r.review_ids.length
     ? ` · ${r.review_ids.length} sentence${r.review_ids.length > 1 ? "s" : ""} sent to a human reviewer <button class="link" type="button" onclick="show('review')">open review queue</button>` : "";
   $("out").innerHTML = `
@@ -280,7 +281,7 @@ function contextHtml(item) {
 
 function judgeChips(item) {
   const j = item.judge;
-  if (!j) return `<span class="tag">judge: unavailable (rules only)</span>`;
+  if (!j) return `<span class="tag">Decision model unavailable</span>`;
   return Object.entries(j.probabilities || {}).sort((a, b) => b[1] - a[1])
     .map(([q, p]) => `<span class="tag" title="${esc(q)}">${esc(QUESTION[q] || q)} ${pct(p)}</span>`).join("");
 }
@@ -297,11 +298,15 @@ function referencesHtml(item) {
     </div>`).join("")}</div>`;
 }
 
+function reviewSource(item) {
+  return item.flag_source === "fallback" ? "Required review during model outage" : `flagged by ${esc(item.flag_source)}`;
+}
+
 function pendingCard(item) {
   const id = esc(item.review_id);
   return `<div class="card" id="r-${id}">
     <div class="summary"><span class="badge review">Needs review</span>
-      <span class="meta">flagged by ${esc(item.flag_source)} · prompt ${esc(item.prompt_version)} · ${esc(new Date(item.created_at).toLocaleString())}</span></div>
+      <span class="meta">${reviewSource(item)} · prompt ${esc(item.prompt_version)} · ${esc(new Date(item.created_at).toLocaleString())}</span></div>
     <div class="grid2">
       <div><label>English</label><pre>${esc(item.source)}</pre></div>
       <div><label>Machine translation</label><pre>${esc(item.machine_translation)}</pre></div>
@@ -323,7 +328,7 @@ function decidedCard(item) {
   const changed = item.status === "revised";
   return `<div class="card">
     <div class="summary"><span class="badge ${changed ? "review" : "pass"}">${changed ? "Revised" : "Approved"}</span>
-      <span class="meta">by ${esc(item.reviewer)} · ${esc(new Date(item.decided_at).toLocaleString())} · flagged by ${esc(item.flag_source)} · prompt ${esc(item.prompt_version)}</span></div>
+      <span class="meta">by ${esc(item.reviewer)} · ${esc(new Date(item.decided_at).toLocaleString())} · ${reviewSource(item)} · prompt ${esc(item.prompt_version)}</span></div>
     <div class="grid2">
       <div><label>English</label><pre>${esc(item.source)}</pre></div>
       <div><label>${changed ? "Reviewer's translation" : "Approved translation"}</label><pre>${esc(item.final_translation)}</pre></div>
