@@ -19,7 +19,7 @@ Both sources write one JSON line per call in [CloudWatch embedded metric format]
 | `COUGleTranslate/Live` | `api/metrics.py`, called from `api/handler.py` (`/translate`) and `api/reviews_handler.py` (reviews) |
 | `COUGleTranslate/Decision` | `decision_service/metrics.py` (`/judge` and the revision loop) |
 
-`PromptVersion` is the live prompt version from the decision service's registry (for example `v2`), or **`rules-only`** when `/judge` was unavailable and the rule checks decided alone.
+`PromptVersion` is the live prompt version from the decision service's registry (for example `v2`). Two other values appear: **`rules-only`** when `/judge` was unavailable and the rule checks decided alone, and **`memory-only`** when every sentence of the request was reused from the translation memory (so nothing was translated or judged). Neither is a prompt version, so **neither goes in the by-version alarms**.
 
 ### Live path (`COUGleTranslate/Live`)
 
@@ -27,7 +27,8 @@ Both sources write one JSON line per call in [CloudWatch embedded metric format]
 |---|---|
 | `Requests` | Always 1 per `/translate` request |
 | `FlaggedRequests` | 1 if any sentence was sent to human review |
-| `Sentences`, `FlaggedSentences` | Sentences in the request and how many were sent to review |
+| `Sentences`, `FlaggedSentences` | Freshly translated sentences in the request and how many were sent to review. Sentences reused from the translation memory are **not** counted here (they are `MemoryHits`) |
+| `MemoryHits`, `MemoryWrites`, `MemoryErrors` | Sentences reused from the translation memory; reviewer decisions saved to it; failed lookups or writes. A memory failure is safe: the sentence is translated normally |
 | `CheckFailures` | Sentences that failed a rule check (numbers, negation, length) |
 | `JudgeFlags` | Sentences the decision model flagged |
 | `JudgeFailures` | 1 if `/judge` was unavailable during the request |
@@ -49,7 +50,7 @@ Both sources write one JSON line per call in [CloudWatch embedded metric format]
 
 ## By-version alarms
 
-One set per version in `prompt_versions` (default `["v2"]`; add `"rules-only"` to watch the fallback, and each new version once it is promoted). Period is 5 minutes (`alarm_period_seconds`). Thresholds are first guesses: nobody has measured live traffic yet, so tune them after the first real run. All are variables in `by_version.tf`.
+One set per version in `prompt_versions` (default `["v2"]`; add each new real version once it is promoted, never `rules-only` or `memory-only`). Period is 5 minutes (`alarm_period_seconds`). Thresholds are first guesses: nobody has measured live traffic yet, so tune them after the first real run. All are variables in `by_version.tf`.
 
 | Alarm | Fires when | Why |
 |---|---|---|
@@ -59,7 +60,9 @@ One set per version in `prompt_versions` (default `["v2"]`; add `"rules-only"` t
 
 The latency alarm reads `JudgeLatencyMs` from the **decision service** (`COUGleTranslate/Decision`, one value per call), not the Live one. The Live value adds up every sentence in a request, so it grows with note length. The Live version stays on the dashboard, labelled as a per-request total.
 
-Missing data counts as healthy, so a version with no traffic does not alarm. These thresholds came from a review of PR #14 (flag rate and latency both grew with note length in the first version).
+Missing data counts as healthy, so a version with no traffic does not alarm. A `memory-only` request reports zero sentences, so it cannot move any flag rate.
+
+**A caveat about comparing versions.** The translation memory only holds sentences a reviewer has already decided on, which means sentences that were flagged once. As it grows, those repeat sentences are answered from memory and leave the fresh count, so the fresh flag rate can drift down without any prompt change. Compare two versions only over a similar memory state, and read the flag-rate graph next to the memory graph. This is also why the low-rate threshold is so low (0.01). These thresholds came from a review of PR #14 (flag rate and latency both grew with note length in the first version).
 
 ### Demo mode
 
@@ -76,7 +79,7 @@ Adding `"demo"` gives the synthetic traffic its own line and alarm, so fake data
 ## Dashboards
 
 - **`COUGle-Translate-<env>`** (Matthew's): totals for the application, human review and infrastructure, plus an alarm strip.
-- **`COUGle-Translate-versions-<env>`** (this one): an alarm strip, then one line per prompt version for requests, flag rate, request latency, decision model time, judge flags, rule check failures, decision model unavailable, reviews created and reviewer verdicts; then a section for the decision service (calls, flag rate, rule disagreement, 503s, endpoint latency, revision-run recall and false-alarm rate).
+- **`COUGle-Translate-versions-<env>`** (this one): an alarm strip, then one line per prompt version for requests, flag rate, request latency, decision model time, judge flags, rule check failures, decision model unavailable, reviews created and reviewer verdicts; then a translation-memory graph (sentences reused and lookup errors); then a section for the decision service (calls, flag rate, rule disagreement, 503s, endpoint latency, revision-run recall and false-alarm rate).
 
 Every graph except flag rate uses a CloudWatch `SEARCH`, so a new prompt version appears as a new line without a Terraform change. The flag-rate graph and the alarms need the version listed in `prompt_versions`.
 
@@ -119,7 +122,7 @@ What changes for many users:
 About three minutes. Ahead of time: confirm the alert email subscription (click the link AWS emailed), turn on demo mode above, and rehearse once. Keep screenshots from the rehearsal as a fallback.
 
 1. **Show both dashboards.** The totals dashboard is for the system; the versions dashboard has one line per prompt version. Point at the alarm strip.
-2. **Send real traffic.** Submit two or three discharge notes in the demo page. Requests and sentences rise on the dashboard.
+2. **Send real traffic.** Submit two or three discharge notes in the demo page, and send one of them twice if the translation memory is on: the second time it is answered from memory. Requests rise on the dashboard, and the memory graph shows the reuse.
 3. **Fire the alarm.** Say plainly that this part is synthetic, so we can show the alert without breaking the system. In a terminal:
 
    ```
@@ -130,7 +133,7 @@ About three minutes. Ahead of time: confirm the alert email subscription (click 
 4. **Wait for the alarm.** After three one-minute periods `P3-flag-rate-high-demo` turns red on the strip and an email arrives. Open the email.
 5. **Recover.** Stop the script. With no data the alarm returns to OK and sends a second email.
 
-**What to be ready to explain:** why sentences and not requests; why a flag rate that is too low also alarms; why latency is read from the decision service; what `rules-only` means; and that reviewer verdicts are the quality signal.
+**What to be ready to explain:** why sentences and not requests; why a flag rate that is too low also alarms; why latency is read from the decision service; what `rules-only` and `memory-only` mean and why they are not alarmed; and that reviewer verdicts are the quality signal.
 
 ## Still to do
 

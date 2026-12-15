@@ -35,7 +35,7 @@ variable "decision_model_expected" {
 }
 
 variable "prompt_versions" {
-  description = "Prompt versions to alarm on by version (the PromptVersion the Lambda reports). Add each version once the decision service promotes it; add \"rules-only\" to watch the fallback."
+  description = "Prompt versions to alarm on by version (the PromptVersion the Lambda reports). Add each real version once the decision service promotes it. Leave out \"rules-only\" and \"memory-only\"."
   type        = list(string)
   default     = ["v2"]
 }

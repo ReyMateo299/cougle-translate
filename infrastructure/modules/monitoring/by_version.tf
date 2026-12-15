@@ -24,7 +24,7 @@
 # cost: see docs/monitoring.md, "Cost".
 
 variable "prompt_versions" {
-  description = "Prompt versions to alarm on, matching the PromptVersion dimension (for example [\"v2\", \"v3\"]). Alarms and the flag-rate graph need each one listed; the other graphs find versions by themselves. \"rules-only\" is what the Lambda reports when /judge was unavailable."
+  description = "Real prompt versions to alarm on, matching the PromptVersion dimension (for example [\"v2\", \"v3\"]). Alarms and the flag-rate graph need each one listed; the other graphs find versions by themselves. Leave out \"rules-only\" (/judge was unavailable) and \"memory-only\" (answered entirely from the translation memory): neither is a prompt version, and their sentence counts do not mean the same thing."
   type        = list(string)
   default     = ["v2"]
 }
@@ -201,6 +201,8 @@ locals {
     reviews       = [local.ns, "ReviewsCreated", "Sum"]
     false_alarms  = [local.ns, "JudgeFalseAlarms", "Sum"]
     confirmed     = [local.ns, "JudgeConfirmed", "Sum"]
+    memory_hits   = [local.ns, "MemoryHits", "Sum"]
+    memory_errors = [local.ns, "MemoryErrors", "Sum"]
     d_judged      = [local.v_dns, "Judged", "Sum"]
     d_flag        = [local.v_dns, "Flagged", "Average"]
     d_rule        = [local.v_dns, "RuleDisagreement", "Average"]
@@ -243,6 +245,7 @@ locals {
     { title = "Sentences that failed a rule check", y = { left = { min = 0 } }, searches = ["check_fails"], rows = [], label = local.v_label },
     { title = "Requests where the decision model was unavailable", y = { left = { min = 0 } }, searches = ["judge_fails"], rows = [], label = local.v_label },
     { title = "Reviews created", y = { left = { min = 0 } }, searches = ["reviews"], rows = [], label = local.v_label },
+    { title = "Translation memory: sentences reused and lookup errors", y = { left = { min = 0 } }, searches = ["memory_hits", "memory_errors"], rows = [], label = local.v_metric_label },
     { title = "Reviewers vs the judge: overturned flags and confirmed flags", y = { left = { min = 0 } }, searches = ["false_alarms", "confirmed"], rows = [], label = local.v_metric_label },
   ]
 
