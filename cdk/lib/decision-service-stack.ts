@@ -31,6 +31,10 @@ export interface DecisionServiceStackProps extends StackProps {
   readonly names: Names;
   readonly repoRoot: string;
   readonly imageUri: string;
+  /** Hugging Face model id of the Strands Decider, e.g. StrandsAgents/strands-decider-E4B-gemma4-v2-2611. */
+  readonly model: string;
+  readonly modelRevision: string;
+  /** Where the endpoint stack copies the model (its own bucket). Recorded on each model package. */
   readonly modelDataUri: string;
   readonly seedVersion: string;
   readonly bedrockModelId: string;
@@ -75,6 +79,12 @@ export class DecisionServiceStack extends Stack {
     });
     group.applyRemovalPolicy(keep);
 
+    // Model packages reference a stable marker prefix in this (retained) bucket, so the registry never
+    // depends on the endpoint stack's bucket existing (spec risk 2 fallback). The real weights' URI
+    // is recorded as metadata on each package.
+    const modelShortName = props.model.split("/").pop();
+    const modelRefUri = `s3://${n.serviceBucketName(this.account)}/model-ref/${modelShortName}/${props.modelRevision}/`;
+
     const code = pythonCode(props.repoRoot);
     const environment = {
       BUCKET: bucket.bucketName,
@@ -82,7 +92,9 @@ export class DecisionServiceStack extends Stack {
       LIVE_PARAM: n.livePromptParam,
       GROUP_NAME: n.groupName,
       IMAGE_URI: props.imageUri,
-      MODEL_DATA_URI: props.modelDataUri,
+      MODEL_DATA_URI: modelRefUri,
+      DECIDER_MODEL_ID: props.model,
+      DECIDER_MODEL_S3_URI: props.modelDataUri,
       STATE_MACHINE_ARN: stateMachineArn,
       BEDROCK_MODEL_ID: props.bedrockModelId,
       RECALL_TARGET: String(props.recallTarget),

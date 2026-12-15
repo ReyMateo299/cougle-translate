@@ -27,6 +27,8 @@ class Settings:
     fa_target: float = 0.15
     max_attempts: int = 3
     alarm_cooldown_hours: float = 6.0
+    decider_model_id: str = ""
+    decider_model_s3_uri: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -44,6 +46,8 @@ class Settings:
             fa_target=float(env.get("FA_TARGET", "0.15")),
             max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
             alarm_cooldown_hours=float(env.get("ALARM_COOLDOWN_HOURS", "6")),
+            decider_model_id=env.get("DECIDER_MODEL_ID", ""),
+            decider_model_s3_uri=env.get("DECIDER_MODEL_S3_URI", ""),
         )
 
 
@@ -62,7 +66,8 @@ class Deps:
         s = self.settings
         return Registry(s3=self.s3, sagemaker=self.sagemaker, ssm=self.ssm, bucket=s.bucket,
                         group_name=s.group_name, live_param=s.live_param, image_uri=s.image_uri,
-                        model_data_uri=s.model_data_uri)
+                        model_data_uri=s.model_data_uri, decider_model=s.decider_model_id,
+                        decider_model_s3_uri=s.decider_model_s3_uri)
 
     def decider(self) -> DeciderClient:
         return DeciderClient(self.settings.endpoint_name, self.runtime)

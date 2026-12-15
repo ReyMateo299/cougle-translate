@@ -35,6 +35,8 @@ new DeciderEndpointStack(app, names.endpointStackName, {
 new DecisionServiceStack(app, names.serviceStackName, {
   env, names, imageUri,
   repoRoot: path.join(__dirname, "..", ".."),
+  model: ctx("model"),
+  modelRevision: ctx("model_revision"),
   modelDataUri: names.modelDataUri(account, ctx("model_revision")),
   seedVersion: ctx("seed_version"),
   bedrockModelId: ctx("bedrock_model_id"),

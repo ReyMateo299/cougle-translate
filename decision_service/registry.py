@@ -14,6 +14,7 @@ from decision_service.prompts import PromptError, validate_prompt
 from decision_service.store import exists, get_json, put_json
 
 _NUMBERED = re.compile(r"^v(\d+)$")
+_S3_URI = re.compile(r"^s3://([^/]+)/(.*)$")
 
 
 class VersionExists(PromptError):
@@ -26,10 +27,12 @@ class UnknownVersion(LookupError):
 
 class Registry:
     def __init__(self, *, s3: Any, sagemaker: Any, ssm: Any, bucket: str, group_name: str, live_param: str,
-                 image_uri: str, model_data_uri: str) -> None:
+                 image_uri: str, model_data_uri: str, decider_model: str = "",
+                 decider_model_s3_uri: str = "") -> None:
         self.s3, self.sagemaker, self.ssm = s3, sagemaker, ssm
         self.bucket, self.group_name, self.live_param = bucket, group_name, live_param
         self.image_uri, self.model_data_uri = image_uri, model_data_uri
+        self.decider_model, self.decider_model_s3_uri = decider_model, decider_model_s3_uri
 
     # ---- prompt files ------------------------------------------------------------------
     @staticmethod
@@ -76,12 +79,30 @@ class Registry:
                 return pkg
         return None
 
+    def ensure_model_ref(self) -> None:
+        """Model packages point at a stable prefix in the retained service bucket, not at the endpoint
+        stack's bucket (spec risk 2 fallback). Put a README there once so the prefix exists."""
+        match = _S3_URI.match(self.model_data_uri)
+        if not match:
+            return
+        prefix = match.group(2) if match.group(2).endswith("/") or not match.group(2) else match.group(2) + "/"
+        bucket, key = match.group(1), prefix + "README.txt"
+        if exists(self.s3, bucket, key):
+            return
+        real = self.decider_model_s3_uri or "the decider endpoint stack's model bucket"
+        model = self.decider_model or "the Strands Decider model"
+        text = (f"This prefix is a reference marker for {model} in the prompt registry.\n"
+                f"It holds no model weights. The real weights live at {real}\n"
+                "(copied there by the decider endpoint stack).\n")
+        self.s3.put_object(Bucket=bucket, Key=key, Body=text.encode("ascii", "replace"), ContentType="text/plain")
+
     def register(self, prompt: dict[str, Any], *, scores: dict[str, Any] | None = None,
                  status: str = "PendingManualApproval") -> str:
         version = prompt["version"]
         if self.package_for(version) is not None:
             raise VersionExists(f"Prompt version {version} is already registered.")
         uri = self.put_prompt(prompt)
+        self.ensure_model_ref()
         kwargs: dict[str, Any] = {
             "ModelPackageGroupName": self.group_name,
             "ModelPackageDescription": str(prompt.get("description") or f"Prompt version {version}")[:1000],
@@ -102,6 +123,11 @@ class Registry:
                 "SupportedResponseMIMETypes": ["application/json"],
             },
         }
+        meta = kwargs["CustomerMetadataProperties"]
+        if self.decider_model:
+            meta["decider_model"] = self.decider_model
+        if self.decider_model_s3_uri:
+            meta["decider_model_s3_uri"] = self.decider_model_s3_uri
         if scores:
             key = f"scores/{version}.json"
             put_json(self.s3, self.bucket, key, scores)

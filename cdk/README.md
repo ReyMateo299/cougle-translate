@@ -34,6 +34,9 @@ CDK_OFFLINE_SYNTH=1 CDK_DEFAULT_ACCOUNT=111122223333 CDK_DEFAULT_REGION=us-east-
   AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 npx cdk synth --quiet
 ```
 
+The two stacks are independent: the endpoint stack can be deployed before or after the service
+stack, and destroying it does not break the service stack or the Model Registry.
+
 ## Teardown policy
 
 The daily / end-of-session teardown destroys ONLY the endpoint stack. The service stack stays
@@ -91,6 +94,15 @@ python -m evaluation.labeled.build_labeled_set --bucket <BucketName> --review 10
 - Version numbers can skip (for example v3 missing) if a registration failed midway.
 - Auto-revision candidates are always `PendingManualApproval`; only `POST /prompts/{v}/promote`
   makes a version live.
+
+### Why model packages point at model-ref/
+
+Each model package's container `ModelDataSource` is
+`s3://<BucketName>/model-ref/<model short name>/<revision>/`, a stable prefix in the retained
+service bucket, not the endpoint stack's model bucket (the fallback for spec risk 2). The endpoint
+bucket comes and goes with the endpoint stack; the registry must not depend on it. The first
+registration writes a `README.txt` marker there. The real weights' location and the Hugging Face
+model id are on each package as the metadata `decider_model_s3_uri` and `decider_model`.
 
 ## Tests
 

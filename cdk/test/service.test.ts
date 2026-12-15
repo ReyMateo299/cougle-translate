@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
@@ -15,10 +16,12 @@ function template(purge = false) {
     names,
     repoRoot: path.join(__dirname, "..", ".."),
     imageUri: dlcImageUri("us-east-1", "serve-sagemaker-cuda-v1"),
+    model: "StrandsAgents/strands-decider-E4B-gemma4-v2-2611",
+    modelRevision: "main",
     modelDataUri: names.modelDataUri("111122223333", "main"),
     seedVersion: "v2",
     bedrockModelId: "anthropic.claude-opus-5-5",
-    bedrockActions: ["bedrock:InvokeModel"],
+    bedrockActions: ["bedrock-mantle:CreateInference"],
     recallTarget: 0.9, faTarget: 0.15, maxAttempts: 3, alarmCooldownHours: 6,
     disagreementThreshold: 0.3, flagRateThreshold: 0.5, minJudged: 20, purge,
   });
@@ -63,4 +66,31 @@ test("score step can run 15 minutes", () => {
   const t = template();
   t.hasResourceProperties("AWS::Lambda::Function", { Handler: "decision_service.revision.score_split", Timeout: 900 });
   assert.ok(true);
+});
+
+test("model packages point at model-ref/ in the service bucket, not the endpoint bucket", () => {
+  const t = template();
+  t.hasResourceProperties("AWS::Lambda::Function", {
+    Handler: "decision_service.revision.accept",
+    Environment: { Variables: Match.objectLike({
+      MODEL_DATA_URI: "s3://cougle-translate-dev-decision-111122223333/model-ref/strands-decider-E4B-gemma4-v2-2611/main/",
+      DECIDER_MODEL_ID: "StrandsAgents/strands-decider-E4B-gemma4-v2-2611",
+      DECIDER_MODEL_S3_URI: names.modelDataUri("111122223333", "main"),
+    }) },
+  });
+});
+
+test("rewrite function may call Bedrock Mantle", () => {
+  const t = template();
+  const fns = t.findResources("AWS::Lambda::Function", { Properties: { Handler: "decision_service.revision.rewrite" } });
+  const roleId = Object.values(fns)[0].Properties.Role["Fn::GetAtt"][0];
+  t.hasResourceProperties("AWS::IAM::Policy", {
+    Roles: [{ Ref: roleId }],
+    PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Action: "bedrock-mantle:CreateInference" })]) },
+  });
+});
+
+test("cdk.json grants bedrock-mantle:CreateInference", () => {
+  const cdkJson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "cdk.json"), "utf8"));
+  assert.deepEqual(cdkJson.context.bedrock_actions, ["bedrock-mantle:CreateInference"]);
 });

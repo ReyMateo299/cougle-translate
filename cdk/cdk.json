@@ -9,7 +9,7 @@
     "dlc_image_tag": "serve-sagemaker-cuda-v1",
     "seed_version": "v2",
     "bedrock_model_id": "anthropic.claude-opus-5-5",
-    "bedrock_actions": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+    "bedrock_actions": ["bedrock-mantle:CreateInference"],
     "recall_target": 0.9,
     "fa_target": 0.15,
     "max_attempts": 3,

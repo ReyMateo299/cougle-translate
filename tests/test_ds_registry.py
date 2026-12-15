@@ -87,3 +87,33 @@ def test_next_version_skips_orphaned_prompt_files():
     reg.register(_prompt("v2"), status="Approved")
     reg.put_prompt(_prompt("v3"))  # prompt written but model package creation failed
     assert reg.next_version() == "v4"
+
+
+def test_register_creates_model_ref_marker_once_and_records_decider_model():
+    s3, sm, ssm = FakeS3(), FakeSageMaker(), FakeSSM({PARAM: "v2"})
+    ref = f"s3://{BUCKET}/model-ref/strands-decider-E4B-gemma4-v2-2611/main/"
+    reg = Registry(s3=s3, sagemaker=sm, ssm=ssm, bucket=BUCKET, group_name="grp", live_param=PARAM,
+                   image_uri="img:tag", model_data_uri=ref,
+                   decider_model="StrandsAgents/strands-decider-E4B-gemma4-v2-2611",
+                   decider_model_s3_uri="s3://models-bucket/ep/main/")
+    marker = (BUCKET, "model-ref/strands-decider-E4B-gemma4-v2-2611/main/README.txt")
+    assert marker not in s3.objects
+    reg.register(_prompt("v3"))
+    assert marker in s3.objects
+    text = s3.objects[marker].decode("utf-8")
+    assert "s3://models-bucket/ep/main/" in text and text.isascii()
+    s3.objects[marker] = b"kept"
+    reg.register(_prompt("v4"))
+    assert s3.objects[marker] == b"kept"  # created once, never overwritten
+    pkg = sm.packages[0]
+    assert pkg["InferenceSpecification"]["Containers"][0]["ModelDataSource"]["S3DataSource"]["S3Uri"] == ref
+    meta = pkg["CustomerMetadataProperties"]
+    assert meta["decider_model"] == "StrandsAgents/strands-decider-E4B-gemma4-v2-2611"
+    assert meta["decider_model_s3_uri"] == "s3://models-bucket/ep/main/"
+
+
+def test_register_omits_empty_decider_metadata():
+    reg, _, sm, _ = _registry()
+    reg.register(_prompt("v3"))
+    meta = sm.packages[0]["CustomerMetadataProperties"]
+    assert "decider_model" not in meta and "decider_model_s3_uri" not in meta
