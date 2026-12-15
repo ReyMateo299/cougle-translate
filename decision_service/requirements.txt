@@ -1,2 +1,2 @@
-# Installed into the Lambda package by cdk/lib/python-code.ts. boto3 comes with the runtime.
-anthropic[bedrock]==2.21.0
+# Installed into the Lambda package by cdk/lib/python-code.ts.
+# No third-party packages: boto3 (Bedrock Converse) comes with the Lambda Python runtime.

@@ -1,4 +1,4 @@
-"""Claude (on Amazon Bedrock) proposes a better question set from the examples the current one got wrong.
+"""An LLM on Amazon Bedrock proposes a better question set from the examples the current one got wrong.
 
 Used only in loop 2, after the threshold retune did not meet the targets. Never sees test examples.
 """
@@ -6,7 +6,7 @@ Used only in loop 2, after the threshold retune did not meet the targets. Never 
 from __future__ import annotations
 
 import json
-from typing import Any, Callable
+from typing import Any
 
 from decision_service.prompts import MAX_QUESTIONS, PromptError, validate_prompt
 
@@ -44,14 +44,14 @@ def build_message(prompt: dict[str, Any], scores: dict[str, Any], missed: list[d
 def parse_response(text: str, base_prompt: dict[str, Any], parent_version: str) -> tuple[dict[str, Any], str]:
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
-        raise PromptError("Claude's reply has no JSON object.")
+        raise PromptError("The model's reply has no JSON object.")
     try:
         reply = json.loads(text[start:end + 1])
     except json.JSONDecodeError as exc:
-        raise PromptError(f"Claude's reply is not valid JSON: {exc}") from None
+        raise PromptError(f"The model's reply is not valid JSON: {exc}") from None
     candidate = reply.get("prompt") if isinstance(reply, dict) else None
     if not isinstance(candidate, dict) or not isinstance(candidate.get("questions"), dict):
-        raise PromptError("Claude's reply has no prompt with questions.")
+        raise PromptError("The model's reply has no prompt with questions.")
 
     base_questions = base_prompt["questions"]
     for key, q in candidate["questions"].items():
@@ -62,24 +62,3 @@ def parse_response(text: str, base_prompt: dict[str, Any], parent_version: str) 
     candidate.setdefault("state_template", base_prompt["state_template"])
     validate_prompt(candidate)
     return candidate, str(reply.get("reasoning", ""))[:4000]
-
-
-def make_claude_caller(model_id: str, region: str) -> Callable[[str, str], str]:
-    from anthropic import AnthropicBedrockMantle
-
-    # The rewrite Lambda runs up to 15 minutes; two 420 s attempts (840 s) fit inside it.
-    client = AnthropicBedrockMantle(aws_region=region, timeout=420.0, max_retries=1)
-
-    def call(system: str, message: str) -> str:
-        response = client.messages.create(
-            model=model_id,
-            max_tokens=16000,
-            output_config={"effort": "high"},
-            system=system,
-            messages=[{"role": "user", "content": message}],
-        )
-        if response.stop_reason == "refusal":
-            raise RuntimeError("Claude declined the request.")
-        return "".join(block.text for block in response.content if block.type == "text")
-
-    return call

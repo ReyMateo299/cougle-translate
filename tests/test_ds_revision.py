@@ -20,8 +20,8 @@ def _probs_for(error_p):
     return probs
 
 
-def _deps(error_p=0.9, claude=None, sfn=None, runtime=None):
-    deps = make_deps(runtime=runtime or FakeRuntime(decider_answer(_probs_for(error_p))), claude=claude,
+def _deps(error_p=0.9, llm=None, sfn=None, runtime=None):
+    deps = make_deps(runtime=runtime or FakeRuntime(decider_answer(_probs_for(error_p))), llm=llm,
                      sfn=sfn or FakeSFN())
     seed_v2(deps)
     for split in ("dev", "test"):
@@ -70,56 +70,56 @@ def test_retune_alone_produces_a_registered_candidate():
     assert deps.registry().live_version() == "v2"  # never goes live without a person
 
 
-def test_claude_rewrite_used_when_retune_is_not_enough():
+def test_llm_rewrite_used_when_retune_is_not_enough():
     calls = []
 
-    def claude(system, message):
+    def llm(system, message):
         calls.append(message)
         assert "ph-04" not in message and "ph-05" not in message  # test examples never shown
         prompt = deps.registry().get_prompt("v2")
         prompt["questions"]["critical"]["instructions"] = "Is anything clinically different?"
         return json.dumps({"reasoning": "Broader wording.", "prompt": prompt})
 
-    deps = _deps(error_p=0.05, claude=claude)  # nothing separates errors from correct: no threshold helps
+    deps = _deps(error_p=0.05, llm=llm)  # nothing separates errors from correct: no threshold helps
     state = _run_until_decision(deps)
     assert len(calls) == deps.settings.max_attempts
     assert state["decision"] == "no improvement"
     assert deps.s3.json(deps.settings.bucket, f"runs/{state['run_id']}/candidates/cand-1-reasoning.json")
 
 
-def test_invalid_claude_output_is_recorded_not_fatal():
-    deps = _deps(error_p=0.05, claude=lambda s, m: "sorry, no JSON")
+def test_invalid_llm_output_is_recorded_not_fatal():
+    deps = _deps(error_p=0.05, llm=lambda s, m: "sorry, no JSON")
     state = _run_until_decision(deps)
     assert len(state["rewrite_errors"]) == deps.settings.max_attempts
     assert state["decision"] == "no improvement"
 
 
-def test_claude_api_failure_is_a_failed_attempt_not_a_failed_run():
+def test_llm_api_failure_is_a_failed_attempt_not_a_failed_run():
     class FakeAPIError(Exception):
         pass
 
-    def claude(system, message):
+    def llm(system, message):
         raise FakeAPIError("throttled")
 
-    deps = _deps(error_p=0.05, claude=claude)
+    deps = _deps(error_p=0.05, llm=llm)
     state = _run_until_decision(deps)
     assert state["decision"] == "no improvement"
     assert len(state["rewrite_errors"]) == deps.settings.max_attempts
     assert all("FakeAPIError" in e for e in state["rewrite_errors"])
 
 
-def test_claude_rewrite_that_scores_better_is_registered():
+def test_llm_rewrite_that_scores_better_is_registered():
     def answer(body):
         marked = "MARKER" in body["questions"]["critical"]["instructions"]
         probs = _probs_for(0.9 if marked else 0.05)(body["state"])
         return decider_answer(lambda s: probs)(body)
 
-    def claude(system, message):
+    def llm(system, message):
         prompt = deps.registry().get_prompt("v2")
         prompt["questions"]["critical"]["instructions"] += " MARKER"
         return json.dumps({"reasoning": "Sharper wording.", "prompt": prompt})
 
-    deps = _deps(claude=claude, runtime=FakeRuntime(answer))
+    deps = _deps(llm=llm, runtime=FakeRuntime(answer))
     state = _run_until_decision(deps)
     assert state["decision"] == "registered" and state["registered_version"] == "v3"
     assert state["best"]["name"] == "cand-1"

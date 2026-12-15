@@ -7,7 +7,7 @@ Sources (team data, no patient data):
   data/test/patient_instructions_100.tsv         held-out pairs: test split only
 
 Sentences without Spanish are translated with Amazon Translate. Each correct pair gets rule-injected
-broken copies (inject.py) and, optionally, subtler copies from Claude on Bedrock. Every copy of a
+broken copies (inject.py) and, optionally, subtler copies from an LLM on Bedrock. Every copy of a
 sentence lands in the same split. Output: <out>/dev.jsonl and <out>/test.jsonl, optionally uploaded
 to s3://<bucket>/labeled/. Do not commit the output (team rule: no data in git).
 
@@ -97,15 +97,20 @@ def make_examples(pairs: list[dict[str, Any]], drugs: list[str], rng: random.Ran
     return rows
 
 
-CLAUDE_SYSTEM = """You create test cases for a system that checks English-to-Spanish translations of hospital
-discharge instructions. For each item, rewrite the correct Spanish translation so it contains one subtle but
-clinically significant error of the requested kind, as a careless translator might: for example a changed
-frequency or timing, before/after meals swapped, a changed route, a weakened warning, a dropped condition.
-Change only what the error needs. Reply with one JSON object and nothing else:
+INJECTION_SYSTEM = """You create test cases for a system that checks English-to-Spanish translations of hospital
+discharge instructions. Each item has an id, an error_type to inject, an English source and its correct Spanish
+translation. Rewrite the Spanish translation so it contains one subtle but clinically significant error of the
+requested error_type, as a careless translator might: for example a changed frequency or timing, before/after
+meals swapped, a changed route, a weakened warning, a dropped condition.
+
+Rules:
+- The output translation must stay in Spanish. Never translate it into English or any other language.
+- Change exactly one thing, of the requested error_type. Keep every other word of the translation as it is.
+- Do not explain, comment or add notes. Return only JSON, in this form and nothing else:
 {"examples": [{"id": "<id>", "error_type": "<kind>", "translation": "<broken Spanish>"}]}"""
 
 
-def parse_claude_examples(text: str, originals: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def parse_llm_examples(text: str, originals: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         return []
@@ -120,14 +125,14 @@ def parse_claude_examples(text: str, originals: dict[str, dict[str, Any]]) -> li
         if not original or item.get("error_type") not in ERROR_TYPES or not isinstance(broken, str) \
                 or not broken.strip() or broken.strip() == original["translation"].strip():
             continue
-        rows.append({"id": f"{item['id']}-claude-{item['error_type']}", "source": original["source"],
+        rows.append({"id": f"{item['id']}-llm-{item['error_type']}", "source": original["source"],
                      "translation": broken.strip(), "target_lang": "es", "has_error": True,
-                     "error_type": item["error_type"], "injected_by": "claude", "split": original["split"],
+                     "error_type": item["error_type"], "injected_by": "llm", "split": original["split"],
                      "origin": original["origin"]})
     return rows
 
 
-def claude_examples(call, rows: list[dict[str, Any]], count: int, rng: random.Random) -> list[dict[str, Any]]:
+def llm_examples(call, rows: list[dict[str, Any]], count: int, rng: random.Random) -> list[dict[str, Any]]:
     correct = [r for r in rows if not r["has_error"]]
     chosen = rng.sample(correct, min(count, len(correct)))
     out: list[dict[str, Any]] = []
@@ -136,7 +141,7 @@ def claude_examples(call, rows: list[dict[str, Any]], count: int, rng: random.Ra
         originals = {r["id"]: r for r in batch}
         items = [{"id": r["id"], "error_type": rng.choice(sorted(ERROR_TYPES)), "source": r["source"],
                   "translation": r["translation"]} for r in batch]
-        out.extend(parse_claude_examples(call(CLAUDE_SYSTEM, json.dumps({"items": items}, ensure_ascii=False)),
+        out.extend(parse_llm_examples(call(INJECTION_SYSTEM, json.dumps({"items": items}, ensure_ascii=False)),
                                          originals))
     return out
 
@@ -181,8 +186,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prescriptions", type=int, default=150, help="prescription sentences to sample")
     ap.add_argument("--test-fraction", type=float, default=0.3)
     ap.add_argument("--seed", type=int, default=479)
-    ap.add_argument("--claude", type=int, default=40, help="subtle errors from Claude (0 to skip)")
-    ap.add_argument("--bedrock-model", default="anthropic.claude-opus-5-5")
+    ap.add_argument("--llm", type=int, default=40, help="subtle errors from an LLM on Bedrock (0 to skip)")
+    ap.add_argument("--bedrock-model", default="mistral.mistral-large-3-675b-instruct")
     ap.add_argument("--region", default="us-east-1")
     ap.add_argument("--no-translate", action="store_true", help="skip sources that need Amazon Translate")
     ap.add_argument("--bucket", help="upload dev.jsonl and test.jsonl to s3://<bucket>/labeled/")
@@ -214,10 +219,10 @@ def main(argv: list[str] | None = None) -> int:
                           "translation": translator.translate(en, "en", "es").translated_text})
 
     rows = make_examples(pairs, drugs, rng, args.test_fraction)
-    if args.claude:
-        from decision_service.rewrite import make_claude_caller
+    if args.llm:
+        from decision_service.llm import make_llm_caller
 
-        rows += claude_examples(make_claude_caller(args.bedrock_model, args.region), rows, args.claude, rng)
+        rows += llm_examples(make_llm_caller(args.bedrock_model, args.region), rows, args.llm, rng)
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)

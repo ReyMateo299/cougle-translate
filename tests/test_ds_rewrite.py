@@ -43,20 +43,46 @@ def test_parse_response_rejects_bad_output(text):
         parse_response(text, V2, "v2")
 
 
-def test_claude_caller_uses_long_timeout_and_one_retry(monkeypatch):
-    import sys
-    import types
+def test_parse_response_accepts_json_code_fence():
+    fenced = "```json\n" + json.dumps({"reasoning": "ok", "prompt": V2}) + "\n```"
+    cand, reasoning = parse_response(fenced, V2, "v2")
+    assert cand["version"] == "candidate" and reasoning == "ok"
 
-    from decision_service.rewrite import make_claude_caller
+
+def test_system_prompt_is_model_neutral():
+    assert "claude" not in SYSTEM_PROMPT.lower()
+
+
+def test_llm_caller_uses_converse_and_returns_only_text_blocks(monkeypatch):
+    import boto3
+
+    from decision_service.llm import make_llm_caller
 
     seen = {}
 
-    class FakeMantle:
-        def __init__(self, **kwargs):
-            seen.update(kwargs)
+    class FakeBedrock:
+        def converse(self, **kwargs):
+            seen["converse"] = kwargs
+            return {"output": {"message": {"role": "assistant", "content": [
+                {"reasoningContent": {"reasoningText": {"text": "thinking"}}},
+                {"text": '{"a": '}, {"toolUse": {"name": "x"}}, {"text": "1}"}]}}}
 
-    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(AnthropicBedrockMantle=FakeMantle))
-    make_claude_caller("anthropic.claude-opus-5-5", "us-east-1")
-    assert seen == {"aws_region": "us-east-1", "timeout": 420.0, "max_retries": 1}
+    def fake_client(service, **kwargs):
+        seen["service"], seen["client"] = service, kwargs
+        return FakeBedrock()
+
+    monkeypatch.setattr(boto3, "client", fake_client)
+    call = make_llm_caller("mistral.mistral-large-3-675b-instruct", "us-east-1", max_tokens=123, temperature=0.2)
+    assert call("sys", "hello") == '{"a": 1}'
+    assert seen["service"] == "bedrock-runtime" and seen["client"]["region_name"] == "us-east-1"
+    assert seen["converse"] == {
+        "modelId": "mistral.mistral-large-3-675b-instruct",
+        "system": [{"text": "sys"}],
+        "messages": [{"role": "user", "content": [{"text": "hello"}]}],
+        "inferenceConfig": {"maxTokens": 123, "temperature": 0.2},
+    }
+    cfg = seen["client"]["config"]
     # Two attempts must fit inside the 15-minute rewrite Lambda.
-    assert seen["timeout"] * (seen["max_retries"] + 1) < 900
+    assert cfg.read_timeout == 420 and cfg.connect_timeout == 5
+    assert cfg.retries["max_attempts"] == 2 and cfg.retries["mode"] == "standard"
+    assert cfg.read_timeout * cfg.retries["max_attempts"] < 900

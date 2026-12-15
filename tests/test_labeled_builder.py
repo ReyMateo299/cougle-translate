@@ -2,7 +2,7 @@ import json
 import random
 
 from evaluation.labeled.build_labeled_set import (
-    dedupe_against, drug_names, jaccard, make_examples, parse_claude_examples, split_for,
+    dedupe_against, drug_names, jaccard, make_examples, parse_llm_examples, split_for,
 )
 from evaluation.labeled.inject import change_number, drop_clause, drop_negation, swap_drug
 
@@ -57,7 +57,7 @@ def test_make_examples_labels_and_keeps_copies_in_one_split():
     assert {r["split"] for r in forced} == {"test"}
 
 
-def test_parse_claude_examples_validates():
+def test_parse_llm_examples_validates():
     originals = {"x-1": {"source": "Take it after meals.", "translation": "Tómelo después de comer.", "split": "dev",
                          "origin": "notes"}}
     text = json.dumps({"examples": [
@@ -66,9 +66,27 @@ def test_parse_claude_examples_validates():
         {"id": "nope", "error_type": "omission", "translation": "x"},
         {"id": "x-1", "error_type": "weird", "translation": "y"},
     ]})
-    rows = parse_claude_examples(text, originals)
+    rows = parse_llm_examples(text, originals)
     assert len(rows) == 1
-    assert rows[0]["injected_by"] == "claude" and rows[0]["split"] == "dev" and rows[0]["has_error"] is True
+    assert rows[0]["injected_by"] == "llm" and rows[0]["split"] == "dev" and rows[0]["has_error"] is True
+
+
+def test_parse_llm_examples_accepts_json_code_fence():
+    originals = {"x-1": {"source": "Take it after meals.", "translation": "Tómelo después de comer.", "split": "test",
+                         "origin": "notes"}}
+    reply = "```json\n" + json.dumps({"examples": [
+        {"id": "x-1", "error_type": "negation_action", "translation": "Tómelo antes de comer."}]},
+        ensure_ascii=False) + "\n```"
+    rows = parse_llm_examples(reply, originals)
+    assert [r["id"] for r in rows] == ["x-1-llm-negation_action"]
+
+
+def test_injection_prompt_is_model_neutral_and_explicit():
+    from evaluation.labeled.build_labeled_set import INJECTION_SYSTEM
+
+    low = INJECTION_SYSTEM.lower()
+    assert "claude" not in low
+    assert "must stay in spanish" in low and "exactly one" in low and "only json" in low
 
 
 def test_swap_drug_is_case_sensitive_for_extracted_names():

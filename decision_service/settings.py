@@ -40,7 +40,7 @@ class Settings:
             image_uri=env["IMAGE_URI"],
             model_data_uri=env["MODEL_DATA_URI"],
             state_machine_arn=env.get("STATE_MACHINE_ARN", ""),
-            bedrock_model_id=env.get("BEDROCK_MODEL_ID", "anthropic.claude-opus-5-5"),
+            bedrock_model_id=env.get("BEDROCK_MODEL_ID", "mistral.mistral-large-3-675b-instruct"),
             region=env.get("AWS_REGION", "us-east-1"),
             recall_target=float(env.get("RECALL_TARGET", "0.9")),
             fa_target=float(env.get("FA_TARGET", "0.15")),
@@ -59,7 +59,7 @@ class Deps:
     ssm: Any
     runtime: Any
     sfn: Any
-    claude: Callable[[str, str], str] | None = None
+    llm: Callable[[str, str], str] | None = None
     clock: Callable[[], float] = field(default=time.time)
 
     def registry(self) -> Registry:
@@ -72,12 +72,12 @@ class Deps:
     def decider(self) -> DeciderClient:
         return DeciderClient(self.settings.endpoint_name, self.runtime)
 
-    def call_claude(self, system: str, message: str) -> str:
-        if self.claude is None:
-            from decision_service.rewrite import make_claude_caller
+    def call_llm(self, system: str, message: str) -> str:
+        if self.llm is None:
+            from decision_service.llm import make_llm_caller
 
-            self.claude = make_claude_caller(self.settings.bedrock_model_id, self.settings.region)
-        return self.claude(system, message)
+            self.llm = make_llm_caller(self.settings.bedrock_model_id, self.settings.region)
+        return self.llm(system, message)
 
 
 @lru_cache(maxsize=1)
