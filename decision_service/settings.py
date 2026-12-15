@@ -88,8 +88,10 @@ def default_deps() -> Deps:
     settings = Settings.from_env()
     region = settings.region
     # The API Lambda times out at 29 s, so by default the endpoint call gives up after 10 s with no
-    # retries. The score step (15-minute Lambda) sets RUNTIME_READ_TIMEOUT=60.
+    # retries. The score step (15-minute Lambda) sets RUNTIME_READ_TIMEOUT=60 and
+    # RUNTIME_MAX_ATTEMPTS=2 so one throttle does not fail a whole scoring pass.
     read_timeout = int(os.environ.get("RUNTIME_READ_TIMEOUT", "10"))
+    max_attempts = int(os.environ.get("RUNTIME_MAX_ATTEMPTS", "0"))
     return Deps(
         settings=settings,
         s3=boto3.client("s3", region_name=region),
@@ -97,6 +99,6 @@ def default_deps() -> Deps:
         ssm=boto3.client("ssm", region_name=region),
         runtime=boto3.client("sagemaker-runtime", region_name=region,
                              config=Config(read_timeout=read_timeout, connect_timeout=3,
-                                           retries={"max_attempts": 0, "mode": "standard"})),
+                                           retries={"max_attempts": max_attempts, "mode": "standard"})),
         sfn=boto3.client("stepfunctions", region_name=region),
     )

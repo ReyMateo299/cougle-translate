@@ -57,4 +57,6 @@ def test_claude_caller_uses_long_timeout_and_one_retry(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(AnthropicBedrockMantle=FakeMantle))
     make_claude_caller("anthropic.claude-opus-5-5", "us-east-1")
-    assert seen == {"aws_region": "us-east-1", "timeout": 600.0, "max_retries": 1}
+    assert seen == {"aws_region": "us-east-1", "timeout": 420.0, "max_retries": 1}
+    # Two attempts must fit inside the 15-minute rewrite Lambda.
+    assert seen["timeout"] * (seen["max_retries"] + 1) < 900

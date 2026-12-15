@@ -22,15 +22,16 @@ def test_deps_registry_passes_decider_model():
     assert reg.decider_model == "Org/model" and reg.decider_model_s3_uri == "s3://m/ep/main/"
 
 
-def _runtime_config(monkeypatch, value):
+def _runtime_config(monkeypatch, value, attempts=None):
     from decision_service import settings as mod
 
     for k, v in {**BASE, "AWS_REGION": "us-east-1"}.items():
         monkeypatch.setenv(k, v)
-    if value is None:
-        monkeypatch.delenv("RUNTIME_READ_TIMEOUT", raising=False)
-    else:
-        monkeypatch.setenv("RUNTIME_READ_TIMEOUT", value)
+    for name, val in (("RUNTIME_READ_TIMEOUT", value), ("RUNTIME_MAX_ATTEMPTS", attempts)):
+        if val is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, val)
     mod.default_deps.cache_clear()
     try:
         return mod.default_deps().runtime.meta.config
@@ -47,3 +48,9 @@ def test_api_runtime_client_gives_up_before_the_lambda_timeout(monkeypatch):
 
 def test_runtime_read_timeout_from_env(monkeypatch):
     assert _runtime_config(monkeypatch, "60").read_timeout == 60
+
+
+def test_runtime_retries_from_env(monkeypatch):
+    # The score step sets RUNTIME_MAX_ATTEMPTS=2: two retries after the first call.
+    config = _runtime_config(monkeypatch, "60", "2")
+    assert config.retries == {"total_max_attempts": 3, "mode": "standard"}

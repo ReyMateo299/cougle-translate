@@ -89,13 +89,14 @@ test("workflow: every task except Record catches into Record with $.error", () =
   }
 });
 
-test("runtime read timeout: 60 s only for the score step", () => {
+test("runtime read timeout and retries: only the score step is slower and retries", () => {
   const t = template();
   const fns = Object.values(t.findResources("AWS::Lambda::Function")) as any[];
   for (const f of fns) {
-    const value = f.Properties.Environment?.Variables?.RUNTIME_READ_TIMEOUT;
-    if (f.Properties.Handler === "decision_service.revision.score_split") assert.equal(value, "60");
-    else assert.equal(value, undefined, f.Properties.Handler);
+    const vars = f.Properties.Environment?.Variables ?? {};
+    const isScore = f.Properties.Handler === "decision_service.revision.score_split";
+    assert.equal(vars.RUNTIME_READ_TIMEOUT, isScore ? "60" : undefined, f.Properties.Handler);
+    assert.equal(vars.RUNTIME_MAX_ATTEMPTS, isScore ? "2" : undefined, f.Properties.Handler);
   }
 });
 

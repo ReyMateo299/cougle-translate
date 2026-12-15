@@ -24,8 +24,11 @@ bash ../scripts/decider-down.sh                                # confirms nothin
 
 The CDK app requires a team account pin: `export TEAM_ACCOUNT_ID=<team account id>` (or pass
 `-c team_account_id=<id>` to every cdk command). It refuses to run when the pin is missing or does
-not match the account of `AWS_PROFILE`, and it always refuses accounts that are not allowed for
-this project. The smoke script and `decider-down.sh` warn when `TEAM_ACCOUNT_ID` is unset and exit
+not match the account of `AWS_PROFILE`. To also block accounts you must never deploy to from your
+machine (for example a personal account), put `export DISALLOWED_ACCOUNT_IDS=<id>,<id>` in your
+shell profile. The pin is required for `cdk destroy` too: if the end-of-session destroy refuses,
+export `TEAM_ACCOUNT_ID` and run it again, then confirm with `decider-down.sh`. The endpoint keeps
+billing until the destroy succeeds. The smoke script and `decider-down.sh` warn when `TEAM_ACCOUNT_ID` is unset and exit
 non-zero on a mismatch. All three refuse the `default` profile, which on team machines may be a
 personal or work account. Only offline synth (below) skips the pin.
 
