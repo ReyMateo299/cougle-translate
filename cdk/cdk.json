@@ -1,0 +1,23 @@
+{
+  "app": "npx tsx bin/app.ts",
+  "context": {
+    "project": "cougle-translate",
+    "environment": "dev",
+    "model": "StrandsAgents/strands-decider-E4B-gemma4-v2-2611",
+    "model_revision": "main",
+    "instance_type": "ml.g6.xlarge",
+    "dlc_image_tag": "serve-sagemaker-cuda-v1",
+    "seed_version": "v2",
+    "bedrock_model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "bedrock_actions": ["bedrock:InvokeModel"],
+    "recall_target": 0.9,
+    "fa_target": 0.15,
+    "max_attempts": 3,
+    "alarm_cooldown_hours": 6,
+    "disagreement_threshold": 0.3,
+    "flag_rate_threshold": 0.5,
+    "min_judged": 20,
+    "purge": false,
+    "team_account_id": ""
+  }
+}

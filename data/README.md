@@ -35,6 +35,30 @@ Both scripts also run as AWS Glue Python shell jobs with `s3://` paths; see [In 
 
 The cleaner drops cropped sentences, page numbers, watermarks and footers, off-domain text (veterinary, administrative), duplicates, non-text, unbalanced brackets, very short or long pairs, and pairs whose lengths don't match.
 
+## Labeled examples: `labeled/` (committed)
+
+Snapshot of the labeled set used in the first live session (2026-12-15) to score decision-model
+prompt versions. Built by `python -m evaluation.labeled.build_labeled_set` (Amazon Translate on, no
+LLM-made rows: Claude was not yet available in the team account). One JSON object per line:
+
+| Field | Meaning |
+|---|---|
+| `id` | `<origin>-<row>` for a correct pair, plus `-<error_type>`/`-llm-` suffixes for broken copies |
+| `origin` | `emea`, `rx` (prescription dataset), `notes` (patient notes), `test100` (held-out test pairs, test split only) |
+| `source`, `translation`, `target_lang` | English source, Spanish translation (correct or broken), `es` |
+| `has_error`, `error_type` | `false`/`null` for a correct pair; otherwise `dose_number`, `negation_action`, `omission` or `drug_name` |
+| `injected_by` | `rule` (inject.py) or `llm` |
+| `split` | `dev` (tune and rewrite) or `test` (acceptance only; never shown to the LLM) |
+
+| Split | Rows | Correct | dose_number | negation_action | omission | drug_name |
+|---|---|---|---|---|---|---|
+| `dev.jsonl` | 716 | 277 | 133 | 152 | 122 | 32 |
+| `test.jsonl` | 496 | 210 | 72 | 116 | 77 | 21 |
+
+Every copy of a sentence is in the same split. Known label noise: a few rule-made `negation_action`
+rows are timing changes (morning to night), and some short omissions drop non-clinical text. The
+service reads its copy from `s3://<BucketName>/labeled/`; rebuild and upload with `--bucket`.
+
 ## Known limitations
 
 - **Near-duplicates.** EMEA repeats the same leaflet sentences across hundreds of drugs, so near-copies of most test sentences are in the corpus. Before using the corpus for the vector store or prompt examples, remove near-duplicates of the test set, not only exact matches, or scores will be inflated.
