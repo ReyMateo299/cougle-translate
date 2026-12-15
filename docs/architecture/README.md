@@ -63,7 +63,7 @@ flowchart LR
     SNS["SNS alert topic"]
   end
 
-  subgraph VEC["Vector store (in progress)"]
+  subgraph VEC["Vector store (Terraform: vector_store)"]
     S3V[("S3 Vectors index<br/>reviewer-verified sentences")]
     TITAN["Bedrock Titan Text<br/>Embeddings V2"]
   end
@@ -73,7 +73,7 @@ flowchart LR
   GW --> TL
   GW --> RL
   TL --> AT
-  TL -- "POST /judge per sentence<br/>503: rule checks decide alone" --> JGW
+  TL -- "POST /judge per sentence<br/>503: all new sentences to human review" --> JGW
   TL -- "flagged sentences" --> RTAB
   TL -- "request records" --> DB
   RL --> RTAB
@@ -94,24 +94,21 @@ flowchart LR
   RL -. "EMF" .-> CW
   CW --> AL --> SNS
   CW --> DASH
-  RL -. "add verified" .-> S3V
-  TL -. "exact-match lookup" .-> S3V
-  S3V -.- TITAN
+  RL -- "add verified" --> S3V
+  TL -- "exact-match lookup" --> S3V
+  S3V --- TITAN
 
   classDef tf fill:#EFE6FA,stroke:#7B42BC,color:#111827
   classDef cdk fill:#FDE9D7,stroke:#C2570C,color:#111827
   classDef ext fill:#F3F4F6,stroke:#6B7280,color:#111827
-  classDef progress fill:#F0FDFA,stroke:#0F766E,stroke-dasharray:6 4,color:#111827
   class GW,TL,AT,RTAB,RL,PC,GLUE,DB,CW,AL,DASH,SNS tf
   class JGW,DL,EP,LIVEV,SB,MR,SF,BR,DA cdk
   class TT,RT,OPUS,PROMO ext
-  class S3V,TITAN progress
-  style VEC stroke-dasharray:6 4
+  class S3V,TITAN tf
 ```
 
-**Key.** Purple: deployed with Terraform (`infrastructure/`). Orange: deployed with CDK (`cdk/`). Gray: outside AWS, or a person. **Dashed teal: in progress** (the vector store, on a branch, not on `main`). In the Mermaid version, the dotted EMF arrows mean "metrics written as log lines", not a call. IAM roles, log groups and the CDK seed custom resource are left out.
+**Key.** Purple: deployed with Terraform (`infrastructure/`). Orange: deployed with CDK (`cdk/`). Gray: outside AWS, or a person. In the Mermaid version, the dotted EMF arrows mean "metrics written as log lines", not a call. IAM roles, log groups and the CDK seed custom resource are left out.
 
-To mark the vector store as built: in the Mermaid, change `class S3V,TITAN progress` to `tf` or `cdk`, turn its `-.->` arrows into `-->`, and remove the `style VEC` line; in the SVG, change the classes `g-prog`, `b-prog` and `ap` (see the comment at the top of the file).
 
 ## Components
 
@@ -134,8 +131,8 @@ To mark the vector store as built: in the Mermaid, change `class S3V,TITAN progr
 | Revision loop | Step Functions + Lambdas | CDK `decision-service` | Score, retune, rewrite, test, register (below) |
 | Prompt rewriter | Bedrock, Claude Haiku 4.5 | CDK `decision-service` (permission only) | Rewrites the questions when retuning isn't enough |
 | Decision alarms | CloudWatch alarms + EventBridge rule | CDK `decision-service` | Rule disagreement and flag rate; either one starts the revision loop |
-| Monitoring | CloudWatch metrics, 6 alarms, dashboard; EventBridge rule; SNS | Terraform `monitoring` | Tiered alerts P2 to P4 (below) |
-| Vector store (**in progress**) | S3 Vectors + Bedrock Titan Text Embeddings V2 | not on `main` | Reuse reviewer-verified translations on an exact match; show past decisions to reviewers |
+| Monitoring | CloudWatch metrics, 9 alarms (3 per prompt version), 2 dashboards; EventBridge rule; SNS | Terraform `monitoring` | Tiered alerts P2 to P4 (below) |
+| Vector store (`api/memory.py`) | S3 Vectors + Bedrock Titan Text Embeddings V2 | Terraform `vector_store` | Reuse reviewer-verified translations on an exact match; show past decisions to reviewers |
 
 ## Request flow, step by step
 
@@ -145,12 +142,12 @@ To mark the vector store as built: in the Mermaid, change `class S3V,TITAN progr
 4. **Rule checks.** `models/decision/checks.py`: numbers (decimal-aware), negation, present, length.
 5. **Decision model.** The Lambda sends `POST /judge` with the sentence, its translation and the rule-check results. The decision Lambda reads the live prompt version (SSM, then the prompt JSON in S3), asks the SageMaker endpoint each question, and returns `flagged` plus a probability per question.
 6. **Verdict.** A sentence **passes** if every rule check passes and `/judge` doesn't flag it; otherwise it goes to **review**.
-   - **Fallback:** if `/judge` returns 503, times out (10 s) or has no URL configured, the **rule checks decide on their own**, and the Lambda stops calling `/judge` for the rest of that request. The response says `judge_status: unavailable` and `prompt_version: rules-only`.
+   - **Fallback:** if `/judge` returns 503, times out (10 s) or has no URL configured, the system **fails closed**: every new machine translation it could not judge goes to **human review**, and the Lambda stops calling `/judge` for the rest of that request. The rule checks alone are not enough: in our live test they passed "Hold your metoprolol…" translated as "Mantenga…" (keep taking it), which only the decision model caught. Sentences reused from the translation memory were already verified by a person, so they still pass. The response says `judge_status: unavailable` and `prompt_version: rules-only`.
 7. **Review queue.** Each sentence sent to review becomes one item in the DynamoDB review table, with the whole note for context.
 8. **Record and measure.** The whole request is written to `s3://<data bucket>/monitoring/requests/date=.../<id>.json`, and metrics go to CloudWatch as log lines (Embedded Metric Format), by prompt version.
 9. **Human review.** A translator opens the Review tab with the passcode and either **approves** (the flag was a false alarm) or **revises** the Spanish. Each decision is written as labeled rows to `s3://<data bucket>/labeled/human/` in the decision service's format, and counted as `JudgeFalseAlarms` or `JudgeConfirmed`.
 
-**With the vector store (in progress).** After review, the verified sentence and its translation are embedded (Titan Text Embeddings V2) and stored in an S3 Vectors index. When a new sentence's normalized English **exactly** matches a verified one, the Lambda reuses the verified translation and skips Translate, `/judge` and review. For flagged sentences, the closest past decisions are attached to the review item **as reference only**. Near matches are never reused automatically: "5 mg" and "50 mg" embed almost the same.
+**Translation memory (vector store).** After review, the verified sentence and its translation are embedded (Titan Text Embeddings V2) and stored in an S3 Vectors index. When a new sentence's normalized English **exactly** matches a verified one, the Lambda reuses the verified translation and skips Translate, `/judge` and review. For flagged sentences, the closest past decisions are attached to the review item **as reference only**. Near matches are never reused automatically: "5 mg" and "50 mg" embed almost the same.
 
 ## Revision loop (the training pipeline equivalent)
 
@@ -182,7 +179,7 @@ Tested live on Dec 15: a deliberately mistuned version (recall 0.20) was retuned
 
 **Decision service (CDK).** Namespace `COUGleTranslate/Decision`: calls, flag rate and probability per question, rule disagreement, latency, and the revision loop's scores. Its two alarms start the revision loop (above).
 
-Pending: an open pull request adds per-prompt-version alarms and a second dashboard.
+**By prompt version (Terraform, `monitoring/by_version.tf`).** Three P3 alarms per prompt version (default `v2`): flag rate too high (> 0.25 of sentences) or too low (< 0.01), and p95 time of one `/judge` call > 2 s. A second dashboard, `COUGle-Translate-versions-dev`, shows each version side by side plus the decision service's metrics. Details: [monitoring.md](../monitoring.md).
 
 ## Requirement coverage
 
@@ -193,18 +190,18 @@ Each "System must have" item in [requirements.md](../requirements.md).
 | End-to-end: data ingest through model monitoring | OPUS EMEA → Glue → S3 data bucket; live path API Gateway → Lambda → Translate → `/judge` → review; CloudWatch metrics, alarms, dashboard, SNS | Built |
 | Pipeline: data preparation, training, evaluation, deployment (or equivalent) | Data prep: Glue workflow (ingest, clean). "Training", evaluation, deployment: the revision loop in Step Functions (retune, LLM rewrite, test on held-out split, register, promote) | Built (prompt versions instead of retraining, confirmed with the instructor) |
 | Model Registry | SageMaker Model Registry: one model package per prompt version, `PendingManualApproval` until a person promotes | Built |
-| Feature Store or Vector Store | S3 Vectors index of reviewer-verified sentences, Titan Text Embeddings V2 | **In progress** |
+| Feature Store or Vector Store | S3 Vectors index of reviewer-verified sentences, Titan Text Embeddings V2 (`api/memory.py`, Terraform `vector_store`) | Built |
 | Model monitoring | CloudWatch by prompt version: judge flag rate, rule disagreement, reviewer verdicts (`JudgeFalseAlarms`, `JudgeConfirmed`); tiered alarms; decision alarms start the revision loop | Built |
 | API Gateway | Two HTTP APIs: live (`/translate`, `/reviews`) and decision (`/judge`, `/prompts`) | Built |
 | Multiple AWS accounts (dev, test, prod) | Not required (Dr. T, Dec 15). One account | n/a |
-| At least one "unique" service or approach | A second model that judges the first (Strands Decider on a SageMaker GPU endpoint); prompt versions as model versions, rewritten by an LLM on Bedrock; human-in-the-loop review that produces labeled data; Amazon Translate; S3 Vectors (in progress) | Built |
+| At least one "unique" service or approach | A second model that judges the first (Strands Decider on a SageMaker GPU endpoint); prompt versions as model versions, rewritten by an LLM on Bedrock; human-in-the-loop review that produces labeled data; Amazon Translate; S3 Vectors translation memory with an exact-match-only safety rule | Built |
 | Demo in a simple application with a UI | `ui/index.html`: Translate tab and Review tab | Built |
 
 ## Known limitations
 
 - **Data isn't discharge notes.** EMEA is European Medicines Agency documentation (product information and patient leaflets). The 100-pair test set is in leaflet style, so results are in-domain, not proof the system works on real discharge instructions. Only made-up or public text goes through the system; request records and review items are kept.
 - **Demo passcode.** One shared reviewer passcode in SSM, with no individual identity or roles. Production needs individual sign-in (for example Amazon Cognito), roles and an audit trail; see [api/README.md](../../api/README.md#who-can-approve).
-- **GPU endpoint started per session.** It costs about $1.13 an hour and takes 7 to 30 minutes to start, so it is off between sessions. Then `/judge` returns 503 and the rule checks decide alone.
+- **GPU endpoint started per session.** It costs about $1.13 an hour and takes 7 to 30 minutes to start, so it is off between sessions. Then `/judge` returns 503 and every new translation goes to human review.
 - **Spanish only.** `target_lang` must be `es`.
 - **15 sentences per request.** One `/judge` call per sentence on one GPU, within the API's 30-second limit.
 - **Reviewer labels don't reach the revision loop yet.** Reviews write to `labeled/human/` in the Terraform data bucket; the revision loop reads `labeled/{dev,test}.jsonl` from its own CDK bucket. Feeding one into the other is a change on the decision-service side.

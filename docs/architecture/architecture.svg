@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010">
 <!-- COUGle Translate as-built architecture. Hand-laid-out SVG.
-     To mark the vector store as built: change class g-prog/b-prog/ap to g-tf/b-tf/a (or the CDK classes)
-     and its "in progress" subtitle. -->
+     The vector store is built (Terraform module vector_store). -->
 <title>COUGle Translate: as-built architecture</title>
 <style>
   .title { font: 700 22px Helvetica, Arial, sans-serif; fill: #111827; }
@@ -46,9 +45,9 @@
 <rect x="20" y="610" width="580" height="290" rx="12" class="g-tf"/>
 <text x="34" y="634" class="gt" text-anchor="start">Data prep</text>
 <text x="125.0" y="634" class="gs" text-anchor="start">Terraform: storage, glue</text>
-<rect x="620" y="610" width="380" height="290" rx="12" class="g-prog"/>
+<rect x="620" y="610" width="380" height="290" rx="12" class="g-tf"/>
 <text x="690" y="634" class="gt" text-anchor="start">Vector store</text>
-<text x="808.0" y="634" class="gs" text-anchor="start">in progress</text>
+<text x="808.0" y="634" class="gs" text-anchor="start">Terraform: vector_store</text>
 <rect x="1020" y="610" width="560" height="290" rx="12" class="g-tf"/>
 <text x="1034" y="634" class="gt" text-anchor="start">Monitoring</text>
 <text x="1134.0" y="634" class="gs" text-anchor="start">Terraform: monitoring</text>
@@ -133,7 +132,7 @@
 <text x="1415.0" y="531.5" class="t" text-anchor="middle">POST /prompts/{v}/promote</text>
 <path d="M 650 150 L 890 150" class="a" marker-end="url(#h)"/>
 <text x="770" y="142" class="al" text-anchor="middle">POST /judge</text>
-<text x="770" y="168" class="al" text-anchor="middle">503: rule checks decide alone</text>
+<text x="770" y="168" class="al" text-anchor="middle">503: all new sentences to review</text>
 <path d="M 1040 175 L 1075 175" class="a" marker-end="url(#h)"/>
 <path d="M 1235 175 L 1270 175" class="a" marker-end="url(#h)"/>
 <path d="M 1155 220 L 1155 270" class="a" marker-end="url(#h)"/>
@@ -175,20 +174,20 @@
 <text x="449" y="585" class="al" text-anchor="end">request records</text>
 <path d="M 490 455 L 475 455 L 475 645" class="a" marker-end="url(#h)"/>
 <text x="481" y="600" class="al" text-anchor="start">labeled rows</text>
-<rect x="640" y="660" width="340" height="60" rx="8" class="b-prog"/>
+<rect x="640" y="660" width="340" height="60" rx="8" class="b-tf"/>
 <text x="810.0" y="686.0" class="tb" text-anchor="middle">S3 Vectors index</text>
 <text x="810.0" y="702.0" class="t" text-anchor="middle">reviewer-verified sentences</text>
-<rect x="640" y="745" width="340" height="50" rx="8" class="b-prog"/>
+<rect x="640" y="745" width="340" height="50" rx="8" class="b-tf"/>
 <text x="810.0" y="766.0" class="tb" text-anchor="middle">Amazon Bedrock</text>
 <text x="810.0" y="782.0" class="t" text-anchor="middle">Titan Text Embeddings V2</text>
-<path d="M 810 720 L 810 745" class="ap" marker-end="url(#hp)"/>
+<path d="M 810 720 L 810 745" class="a" marker-end="url(#h)"/>
 <text x="810" y="822" class="t" text-anchor="middle">Exact match of the normalized English: reuse the</text>
 <text x="810" y="839" class="t" text-anchor="middle">verified translation (skip Translate, /judge, review).</text>
 <text x="810" y="856" class="t" text-anchor="middle">Near matches: shown to reviewers as reference only</text>
 <text x="810" y="873" class="t" text-anchor="middle">("5 mg" and "50 mg" embed almost the same).</text>
-<path d="M 645 465 L 645 660" class="ap" marker-end="url(#hp)"/>
+<path d="M 645 465 L 645 660" class="a" marker-end="url(#h)"/>
 <text x="639" y="585" class="al" text-anchor="end">add verified</text>
-<path d="M 650 205 L 665 205 L 665 660" class="ap" marker-end="url(#hp)"/>
+<path d="M 650 205 L 665 205 L 665 660" class="a" marker-end="url(#h)"/>
 <text x="671" y="600" class="al" text-anchor="start">lookup</text>
 <rect x="1040" y="650" width="200" height="85" rx="8" class="b-tf"/>
 <text x="1140.0" y="672.5" class="tb" text-anchor="middle">CloudWatch metrics</text>
@@ -197,7 +196,7 @@
 <text x="1140.0" y="720.5" class="t" text-anchor="middle">prompt version</text>
 <rect x="1270" y="650" width="290" height="85" rx="8" class="b-tf"/>
 <text x="1415.0" y="680.5" class="tb" text-anchor="middle">Alarms, tiers P2 to P4</text>
-<text x="1415.0" y="696.5" class="t" text-anchor="middle">6 CloudWatch alarms, plus</text>
+<text x="1415.0" y="696.5" class="t" text-anchor="middle">9 alarms (3 per prompt version), plus</text>
 <text x="1415.0" y="712.5" class="t" text-anchor="middle">EventBridge rule: Glue job failed</text>
 <rect x="1040" y="780" width="200" height="60" rx="8" class="b-tf"/>
 <text x="1140.0" y="806.0" class="tb" text-anchor="middle">Dashboard</text>
@@ -214,13 +213,9 @@
 <text x="132" y="950" class="t" text-anchor="start">Deployed with Terraform</text>
 <rect x="329.04" y="935" width="34" height="20" rx="4" class="b-cdk"/>
 <text x="371.04" y="950" class="t" text-anchor="start">Deployed with CDK</text>
-<rect x="529.2" y="935" width="34" height="20" rx="4" class="b-prog"/>
-<text x="571.2" y="950" class="t" text-anchor="start">In progress (dashed)</text>
 <rect x="748.8000000000001" y="935" width="34" height="20" rx="4" class="b-ext"/>
 <text x="790.8000000000001" y="950" class="t" text-anchor="start">Outside AWS or a person</text>
 <path d="M 987.8400000000001 945 L 1027.8400000000001 945" class="a" marker-end="url(#h)"/>
 <text x="1035.8400000000001" y="950" class="t" text-anchor="start">call or data flow</text>
-<path d="M 1176.0000000000002 945 L 1216.0000000000002 945" class="ap" marker-end="url(#hp)"/>
-<text x="1224.0000000000002" y="950" class="t" text-anchor="start">planned flow</text>
 <text x="20" y="987" class="gs" text-anchor="start">Scaling projection: separate document (to come). Not shown: IAM roles, log groups, CDK seed custom resource.</text>
 </svg>
