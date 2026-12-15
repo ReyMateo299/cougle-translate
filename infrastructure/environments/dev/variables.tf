@@ -34,6 +34,24 @@ variable "decision_model_expected" {
   default     = false
 }
 
+variable "prompt_versions" {
+  description = "Prompt versions to alarm on by version (the PromptVersion the Lambda reports). Add each version once the decision service promotes it; add \"rules-only\" to watch the fallback."
+  type        = list(string)
+  default     = ["v2"]
+}
+
+variable "monitoring_alarm_period_seconds" {
+  description = "Length of one by-version alarm period in seconds. 300 normally; 60 for a live demo so alarms fire fast."
+  type        = number
+  default     = 300
+}
+
+variable "monitoring_min_sentences" {
+  description = "A by-version flag-rate alarm only judges a period with at least this many sentences. 30 normally; about 5 for a live demo."
+  type        = number
+  default     = 30
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string

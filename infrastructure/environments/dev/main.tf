@@ -48,6 +48,11 @@ module "monitoring" {
   glue_job_names          = [module.glue.ingest_job_name, module.glue.clean_job_name]
   alert_email             = var.alert_email
   decision_model_expected = var.decision_model_expected
+
+  # By-prompt-version alarms (modules/monitoring/by_version.tf).
+  prompt_versions             = var.prompt_versions
+  alarm_period_seconds        = var.monitoring_alarm_period_seconds
+  min_sentences_for_flag_rate = var.monitoring_min_sentences
 }
 
 # module "iam" {

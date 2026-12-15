@@ -1,8 +1,9 @@
 # ── Monitoring by prompt version ─────────────────────────────────────────────
 # Adds to main.tf without changing it:
 #
-#   per prompt version   flag rate too high, flag rate too low, p95 decision
-#                        model time (alarms; same SNS topic as main.tf)
+#   per prompt version   flag rate too high, flag rate too low (share of
+#                        SENTENCES sent to review), p95 time of one /judge call
+#                        (alarms; same SNS topic as main.tf)
 #   dashboard            COUGle-Translate-versions-<env>: one line per prompt
 #                        version for the live path, the human review verdicts
 #                        and the decision service (/judge)
@@ -11,11 +12,16 @@
 # PromptVersion value, so a bad prompt version stands out from a good one.
 # Details and thresholds: docs/monitoring.md.
 #
+# Latency is alarmed on the decision service's own per-call JudgeLatencyMs
+# (COUGleTranslate/Decision), because the Live JudgeLatencyMs adds up every
+# sentence in a request and so grows with note length.
+#
 # The decision service's own two alarms (rule disagreement, flag rate) live in
 # its CDK stack and are not repeated here.
 #
 # Cost: 3 alarms per version at $0.10 a month each; a second dashboard is
-# within the 3 free dashboards.
+# within the 3 free dashboards. The custom metrics themselves are the larger
+# cost: see docs/monitoring.md, "Cost".
 
 variable "prompt_versions" {
   description = "Prompt versions to alarm on, matching the PromptVersion dimension (for example [\"v2\", \"v3\"]). Alarms and the flag-rate graph need each one listed; the other graphs find versions by themselves. \"rules-only\" is what the Lambda reports when /judge was unavailable."
@@ -36,27 +42,27 @@ variable "alarm_period_seconds" {
 }
 
 variable "flag_rate_high_threshold" {
-  description = "Alarm when the share of requests sent to human review is above this, from 0 to 1"
+  description = "Alarm when the share of sentences sent to human review is above this, from 0 to 1"
   type        = number
-  default     = 0.4
+  default     = 0.25
 }
 
 variable "flag_rate_low_threshold" {
-  description = "Alarm when the share of requests sent to human review is below this, from 0 to 1. A rate near zero often means the decision model passes everything."
+  description = "Alarm when the share of sentences sent to human review is below this, from 0 to 1. A rate near zero often means the decision model passes everything."
   type        = number
-  default     = 0.02
+  default     = 0.01
 }
 
-variable "min_requests_for_flag_rate" {
-  description = "Only judge the flag rate in a period with at least this many requests, so a handful of requests cannot trip it"
+variable "min_sentences_for_flag_rate" {
+  description = "Only judge the flag rate in a period with at least this many sentences, so a handful of sentences cannot trip it. Lower it (and alarm_period_seconds) for a live demo."
   type        = number
-  default     = 10
+  default     = 30
 }
 
 variable "judge_latency_p95_ms" {
-  description = "Alarm when p95 decision model time per request is above this many milliseconds. The Lambda adds up every sentence's call, so a long note takes longer than a short one."
+  description = "Alarm when the p95 time of ONE /judge call (one sentence) is above this many milliseconds. Measured by the decision service, so it does not grow with note length."
   type        = number
-  default     = 8000
+  default     = 2000
 }
 
 locals {
@@ -67,13 +73,16 @@ locals {
 
 # ── Alarms, one set per prompt version ───────────────────────────────────────
 
-# Flag rate = Sum(FlaggedRequests) / Sum(Requests). The IF only judges periods
-# with enough requests; quieter periods count as healthy.
+# Flag rate = Sum(FlaggedSentences) / Sum(Sentences). Counting sentences, not
+# requests, keeps the number from growing with note length: a request is
+# flagged if ANY sentence is, so at a 10% sentence rate a 5-sentence note is
+# flagged 41% of the time and a 15-sentence note 79%. The IF only judges
+# periods with enough sentences; quieter periods count as healthy.
 resource "aws_cloudwatch_metric_alarm" "version_flag_rate_high" {
   for_each = local.v_versions
 
   alarm_name          = "${local.name}-P3-flag-rate-high-${each.key}"
-  alarm_description   = "P3: prompt ${each.key}: the flag rate (share of requests sent to human review) is above ${var.flag_rate_high_threshold}. Check the decision model, the prompt version and recent inputs."
+  alarm_description   = "P3: prompt ${each.key}: the flag rate (share of sentences sent to human review) is above ${var.flag_rate_high_threshold}. Check the decision model, the prompt version and recent inputs."
   comparison_operator = "GreaterThanThreshold"
   threshold           = var.flag_rate_high_threshold
   evaluation_periods  = 3
@@ -84,7 +93,7 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_high" {
 
   metric_query {
     id          = "rate"
-    expression  = "IF(req >= ${var.min_requests_for_flag_rate}, flagged / req, 0)"
+    expression  = "IF(sent >= ${var.min_sentences_for_flag_rate}, flagged / sent, 0)"
     label       = "Flag rate (${each.key})"
     return_data = true
   }
@@ -93,7 +102,7 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_high" {
     id = "flagged"
     metric {
       namespace   = local.ns
-      metric_name = "FlaggedRequests"
+      metric_name = "FlaggedSentences"
       dimensions  = { PromptVersion = each.key }
       period      = var.alarm_period_seconds
       stat        = "Sum"
@@ -101,10 +110,10 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_high" {
   }
 
   metric_query {
-    id = "req"
+    id = "sent"
     metric {
       namespace   = local.ns
-      metric_name = "Requests"
+      metric_name = "Sentences"
       dimensions  = { PromptVersion = each.key }
       period      = var.alarm_period_seconds
       stat        = "Sum"
@@ -116,7 +125,7 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_low" {
   for_each = local.v_versions
 
   alarm_name          = "${local.name}-P3-flag-rate-low-${each.key}"
-  alarm_description   = "P3: prompt ${each.key}: the flag rate (share of requests sent to human review) is below ${var.flag_rate_low_threshold}. A rate near zero often means the decision model stopped catching errors."
+  alarm_description   = "P3: prompt ${each.key}: the flag rate (share of sentences sent to human review) is below ${var.flag_rate_low_threshold}. A rate near zero often means the decision model stopped catching errors."
   comparison_operator = "LessThanThreshold"
   threshold           = var.flag_rate_low_threshold
   evaluation_periods  = 6
@@ -127,7 +136,7 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_low" {
 
   metric_query {
     id          = "rate"
-    expression  = "IF(req >= ${var.min_requests_for_flag_rate}, flagged / req, 1)"
+    expression  = "IF(sent >= ${var.min_sentences_for_flag_rate}, flagged / sent, 1)"
     label       = "Flag rate (${each.key})"
     return_data = true
   }
@@ -136,7 +145,7 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_low" {
     id = "flagged"
     metric {
       namespace   = local.ns
-      metric_name = "FlaggedRequests"
+      metric_name = "FlaggedSentences"
       dimensions  = { PromptVersion = each.key }
       period      = var.alarm_period_seconds
       stat        = "Sum"
@@ -144,10 +153,10 @@ resource "aws_cloudwatch_metric_alarm" "version_flag_rate_low" {
   }
 
   metric_query {
-    id = "req"
+    id = "sent"
     metric {
       namespace   = local.ns
-      metric_name = "Requests"
+      metric_name = "Sentences"
       dimensions  = { PromptVersion = each.key }
       period      = var.alarm_period_seconds
       stat        = "Sum"
@@ -159,8 +168,8 @@ resource "aws_cloudwatch_metric_alarm" "version_judge_latency_p95" {
   for_each = local.v_versions
 
   alarm_name          = "${local.name}-P3-judge-latency-p95-${each.key}"
-  alarm_description   = "P3: prompt ${each.key}: p95 decision model time per request (all sentences added up) above ${var.judge_latency_p95_ms} ms. Endpoint overloaded or cold."
-  namespace           = local.ns
+  alarm_description   = "P3: prompt ${each.key}: p95 time of one /judge call above ${var.judge_latency_p95_ms} ms. Endpoint overloaded or cold."
+  namespace           = local.v_dns
   metric_name         = "JudgeLatencyMs"
   dimensions          = { PromptVersion = each.key }
   extended_statistic  = "p95"
@@ -211,8 +220,8 @@ locals {
   # it is drawn from explicit per-version rows (the versions in prompt_versions).
   v_flag_rate_rows = concat([
     for v in var.prompt_versions : [
-      [local.ns, "FlaggedRequests", "PromptVersion", v, { id = "f_${local.v_safe[v]}", stat = "Sum", visible = false }],
-      [local.ns, "Requests", "PromptVersion", v, { id = "r_${local.v_safe[v]}", stat = "Sum", visible = false }],
+      [local.ns, "FlaggedSentences", "PromptVersion", v, { id = "f_${local.v_safe[v]}", stat = "Sum", visible = false }],
+      [local.ns, "Sentences", "PromptVersion", v, { id = "r_${local.v_safe[v]}", stat = "Sum", visible = false }],
       [{ expression = "f_${local.v_safe[v]} / r_${local.v_safe[v]}", id = "rate_${local.v_safe[v]}", label = v }],
     ]
   ]...)
@@ -227,9 +236,9 @@ locals {
   # expressions to draw, and a label.
   v_live_graphs = [
     { title = "Requests by prompt version", y = {}, searches = ["requests"], rows = [], label = local.v_label },
-    { title = "Flag rate by prompt version (share of requests sent to review)", y = { left = { min = 0, max = 1 } }, searches = [], rows = local.v_flag_rate_rows, label = null },
+    { title = "Flag rate by prompt version (share of sentences sent to review)", y = { left = { min = 0, max = 1 } }, searches = [], rows = local.v_flag_rate_rows, label = null },
     { title = "Request latency p95 (ms)", y = { left = { min = 0 } }, searches = ["latency"], rows = [], label = local.v_label },
-    { title = "Decision model time per request p95 (ms)", y = { left = { min = 0 } }, searches = ["judge_latency"], rows = [], label = local.v_label },
+    { title = "Decision model time per request p95 (ms, all sentences added up)", y = { left = { min = 0 } }, searches = ["judge_latency"], rows = [], label = local.v_label },
     { title = "Sentences flagged by the decision model", y = { left = { min = 0 } }, searches = ["judge_flags"], rows = [], label = local.v_label },
     { title = "Sentences that failed a rule check", y = { left = { min = 0 } }, searches = ["check_fails"], rows = [], label = local.v_label },
     { title = "Requests where the decision model was unavailable", y = { left = { min = 0 } }, searches = ["judge_fails"], rows = [], label = local.v_label },
