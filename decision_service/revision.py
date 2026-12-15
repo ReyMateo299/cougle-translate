@@ -18,7 +18,7 @@ from decision_service.metrics import emf_line
 from decision_service.prompts import thresholds, validate_prompt, with_thresholds
 from decision_service.rewrite import SYSTEM_PROMPT, build_message, parse_response
 from decision_service.scoring import (
-    better_than, false_alarms, meets_targets, misses, rank, score, sweep_thresholds,
+    false_alarms, meets_targets, misses, rank, score, should_register, sweep_thresholds,
 )
 from decision_service.settings import Deps, default_deps
 from decision_service.store import exists, get_json, put_json, read_jsonl
@@ -180,7 +180,8 @@ def accept(event: dict[str, Any], context: Any = None, deps: Deps | None = None)
     live_test = score(examples, _probs(d, state, "live", "test"), thresholds(live))
     best_test = score(examples, _probs(d, state, state["best"]["probs_name"], "test"), thresholds(best))
     state["live_test"], state["best_test"] = live_test, best_test
-    if not better_than(best_test, live_test):
+    if not should_register(best_test, live_test, recall_target=d.settings.recall_target,
+                           fa_target=d.settings.fa_target):
         state["decision"] = "no improvement"
         return state
 

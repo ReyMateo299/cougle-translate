@@ -246,7 +246,10 @@ alarm-started run every 6 hours). One run at a time.
    attempt is scored on `dev` and retuned (step 3). Up to 3 attempts; keep the best.
 5. **Acceptance** on the `test` split: register the candidate as `PendingManualApproval`
    only if recall >= live recall, false alarms <= live false alarms + 0.05, and it is better
-   on at least one of the two. Otherwise record "no improvement".
+   on at least one of the two. Also register it when it meets both targets on `test` and the
+   live version does not (found live: a live version that flags almost nothing has false
+   alarms near 0, so the rule above rejected a retune from recall 0.20 to 0.99). Otherwise
+   record "no improvement". Registration never makes a version live; a person promotes it.
 6. **Record** everything in `s3://<bucket>/runs/<run_id>/`: scores, candidate prompts,
    Claude's stated reasoning, decision. Emit loop 2 metrics.
 

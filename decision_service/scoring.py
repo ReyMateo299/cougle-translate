@@ -86,6 +86,16 @@ def better_than(candidate: dict[str, Any], live: dict[str, Any], fa_slack: float
     )
 
 
+def should_register(candidate: dict[str, Any], live: dict[str, Any], *, recall_target: float,
+                    fa_target: float) -> bool:
+    """Acceptance on the test split. Normally the candidate must be better_than live. When live misses
+    the targets and the candidate meets them, register it anyway: a live prompt that flags almost
+    nothing has a false-alarm rate near 0, and no useful candidate can stay within 0.05 of that."""
+    if better_than(candidate, live):
+        return True
+    return meets_targets(candidate, recall_target, fa_target) and not meets_targets(live, recall_target, fa_target)
+
+
 def _row(ex: dict[str, Any], probs: dict[str, float]) -> dict[str, Any]:
     return {"id": ex["id"], "source": ex["source"], "translation": ex["translation"],
             "error_type": ex.get("error_type"), "probabilities": probs}

@@ -3,6 +3,7 @@ from pathlib import Path
 
 from decision_service.scoring import (
     better_than,
+    should_register,
     false_alarms,
     is_flagged,
     meets_targets,
@@ -65,6 +66,27 @@ def test_better_than_rule():
     assert not better_than({"recall": 0.79, "false_alarm_rate": 0.0}, live)
     assert not better_than({"recall": 0.8, "false_alarm_rate": 0.1}, live)
     assert better_than({"recall": 0.8, "false_alarm_rate": 0.05}, live)
+
+
+def test_should_register_replaces_a_live_prompt_that_misses_the_targets():
+    # Live session 2026-12-15: v3 had thresholds of 0.995, so it flagged almost nothing (recall 0.199,
+    # false alarms 0.0). The retune reached recall 0.986 with false alarms 0.095, inside both targets,
+    # but better_than rejected it because 0.095 > 0.0 + 0.05.
+    live = {"recall": 0.1993, "false_alarm_rate": 0.0}
+    cand = {"recall": 0.986, "false_alarm_rate": 0.0952}
+    assert not better_than(cand, live)
+    assert should_register(cand, live, recall_target=0.9, fa_target=0.15)
+
+
+def test_should_register_keeps_the_strict_rule_when_live_meets_the_targets():
+    live = {"recall": 0.95, "false_alarm_rate": 0.02}
+    assert not should_register({"recall": 0.99, "false_alarm_rate": 0.10}, live, recall_target=0.9, fa_target=0.15)
+    assert should_register({"recall": 0.97, "false_alarm_rate": 0.05}, live, recall_target=0.9, fa_target=0.15)
+
+
+def test_should_register_never_accepts_a_candidate_outside_the_targets_by_the_new_branch():
+    live = {"recall": 0.2, "false_alarm_rate": 0.0}
+    assert not should_register({"recall": 0.95, "false_alarm_rate": 0.30}, live, recall_target=0.9, fa_target=0.15)
 
 
 def test_misses_and_false_alarms_lists():
