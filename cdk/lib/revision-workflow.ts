@@ -70,7 +70,7 @@ export class RevisionWorkflow extends Construct {
     this.stateMachine = new sfn.StateMachine(this, "StateMachine", {
       stateMachineName: props.stateMachineName,
       definitionBody: sfn.DefinitionBody.fromChainable(start.next(skip)),
-      timeout: Duration.hours(2),
+      timeout: Duration.hours(3),
     });
   }
 }

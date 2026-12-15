@@ -62,10 +62,41 @@ test("bucket and registry are retained unless purge", () => {
   purged.hasResource("AWS::S3::Bucket", { DeletionPolicy: "Delete" });
 });
 
-test("score step can run 15 minutes", () => {
+function definition(t: Template): any {
+  const sm = Object.values(t.findResources("AWS::StepFunctions::StateMachine"))[0] as any;
+  const body = sm.Properties.DefinitionString;
+  const text = typeof body === "string" ? body
+    : body["Fn::Join"][1].map((part: unknown) => (typeof part === "string" ? part : "ARN")).join(body["Fn::Join"][0]);
+  return JSON.parse(text);
+}
+
+test("timeouts: score step 15 minutes, rewrite 15 minutes, workflow 3 hours", () => {
   const t = template();
   t.hasResourceProperties("AWS::Lambda::Function", { Handler: "decision_service.revision.score_split", Timeout: 900 });
-  assert.ok(true);
+  t.hasResourceProperties("AWS::Lambda::Function", { Handler: "decision_service.revision.rewrite", Timeout: 900 });
+  assert.equal(definition(t).TimeoutSeconds, 10800);
+});
+
+test("workflow: every task except Record catches into Record with $.error", () => {
+  const states = definition(template()).States;
+  for (const name of ["Start", "Record", "GoodEnoughOrOutOfAttempts", "CandidateValid"]) {
+    assert.ok(states[name], `missing state ${name}`);
+  }
+  const tasks = Object.entries(states).filter(([n, s]: [string, any]) => s.Type === "Task" && n !== "Record");
+  assert.ok(tasks.length >= 9);
+  for (const [name, state] of tasks as [string, any][]) {
+    assert.ok(state.Catch?.some((c: any) => c.Next === "Record" && c.ResultPath === "$.error"), `${name} has no Catch to Record`);
+  }
+});
+
+test("runtime read timeout: 60 s only for the score step", () => {
+  const t = template();
+  const fns = Object.values(t.findResources("AWS::Lambda::Function")) as any[];
+  for (const f of fns) {
+    const value = f.Properties.Environment?.Variables?.RUNTIME_READ_TIMEOUT;
+    if (f.Properties.Handler === "decision_service.revision.score_split") assert.equal(value, "60");
+    else assert.equal(value, undefined, f.Properties.Handler);
+  }
 });
 
 test("model packages point at model-ref/ in the service bucket, not the endpoint bucket", () => {

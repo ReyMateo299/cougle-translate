@@ -41,3 +41,20 @@ def test_parse_response_fills_metadata_and_missing_thresholds():
 def test_parse_response_rejects_bad_output(text):
     with pytest.raises(PromptError):
         parse_response(text, V2, "v2")
+
+
+def test_claude_caller_uses_long_timeout_and_one_retry(monkeypatch):
+    import sys
+    import types
+
+    from decision_service.rewrite import make_claude_caller
+
+    seen = {}
+
+    class FakeMantle:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(AnthropicBedrockMantle=FakeMantle))
+    make_claude_caller("anthropic.claude-opus-5-5", "us-east-1")
+    assert seen == {"aws_region": "us-east-1", "timeout": 600.0, "max_retries": 1}

@@ -117,8 +117,9 @@ export class DecisionServiceStack extends Stack {
     const api = fn("Api", "decision_service.api.handler", Duration.seconds(29));
     const start = fn("RevisionStart", "decision_service.revision.start", Duration.minutes(1));
     const scoreSplit = fn("RevisionScoreSplit", "decision_service.revision.score_split", Duration.minutes(15));
+    scoreSplit.addEnvironment("RUNTIME_READ_TIMEOUT", "60");  // the API keeps the 10 s default
     const evaluateLive = fn("RevisionEvaluateLive", "decision_service.revision.evaluate_live", Duration.minutes(5));
-    const rewrite = fn("RevisionRewrite", "decision_service.revision.rewrite", Duration.minutes(5));
+    const rewrite = fn("RevisionRewrite", "decision_service.revision.rewrite", Duration.minutes(15));
     const evaluateCandidate = fn("RevisionEvaluateCandidate", "decision_service.revision.evaluate_candidate", Duration.minutes(5));
     const accept = fn("RevisionAccept", "decision_service.revision.accept", Duration.minutes(5));
     const record = fn("RevisionRecord", "decision_service.revision.record", Duration.minutes(1));

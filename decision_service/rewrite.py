@@ -67,7 +67,8 @@ def parse_response(text: str, base_prompt: dict[str, Any], parent_version: str) 
 def make_claude_caller(model_id: str, region: str) -> Callable[[str, str], str]:
     from anthropic import AnthropicBedrockMantle
 
-    client = AnthropicBedrockMantle(aws_region=region)
+    # The rewrite Lambda runs up to 15 minutes; one long call plus one retry fits inside it.
+    client = AnthropicBedrockMantle(aws_region=region, timeout=600.0, max_retries=1)
 
     def call(system: str, message: str) -> str:
         response = client.messages.create(
