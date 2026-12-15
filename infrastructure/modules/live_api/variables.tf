@@ -54,3 +54,40 @@ variable "log_retention_days" {
   type        = number
   default     = 14
 }
+
+# ── translation memory (modules/vector_store) ────────────────────────────────
+variable "memory_enabled" {
+  description = "Turn on the translation memory. A plain bool, known at plan time, because it decides whether the memory IAM policies exist."
+  type        = bool
+  default     = false
+}
+
+variable "memory_vector_bucket" {
+  description = "S3 vector bucket of the translation memory"
+  type        = string
+  default     = ""
+}
+
+variable "memory_index_name" {
+  description = "Vector index of the translation memory"
+  type        = string
+  default     = ""
+}
+
+variable "memory_index_arn" {
+  description = "ARN of the translation memory index; the only resource the Lambdas may read or write vectors in"
+  type        = string
+  default     = ""
+}
+
+variable "embed_model_id" {
+  description = "Bedrock embedding model for the translation memory"
+  type        = string
+  default     = "amazon.titan-embed-text-v2:0"
+}
+
+variable "embed_dimensions" {
+  description = "Embedding size; must match the vector index dimension"
+  type        = number
+  default     = 512
+}

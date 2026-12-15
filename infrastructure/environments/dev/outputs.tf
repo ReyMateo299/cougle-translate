@@ -60,6 +60,21 @@ output "reviewer_passcode_parameter" {
   value       = module.live_api.reviewer_passcode_parameter
 }
 
+output "memory_vector_bucket" {
+  description = "S3 vector bucket of the translation memory (scripts/memory_retire.py --bucket)"
+  value       = module.vector_store.vector_bucket_name
+}
+
+output "memory_index_name" {
+  description = "Vector index of the translation memory (scripts/memory_retire.py --index)"
+  value       = module.vector_store.index_name
+}
+
+output "memory_index_arn" {
+  description = "ARN of the translation memory index"
+  value       = module.vector_store.index_arn
+}
+
 output "alert_topic_arn" {
   description = "SNS topic for alerts"
   value       = module.monitoring.alert_topic_arn

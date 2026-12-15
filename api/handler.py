@@ -2,8 +2,11 @@
 
 Request  {"text": "<English instructions>", "target_lang": "es"}
 
-For each sentence: Amazon Translate, the deterministic rule checks, then the decision service's
-POST /judge (Andrew's stack), which answers with its live prompt version. A sentence passes when
+For each sentence: first the translation memory (api/memory.py). An EXACT match of a sentence a
+human reviewer already approved or corrected is reused, if the rule checks also pass on it: no
+Amazon Translate, no /judge, no review ("origin": "memory"). Near matches are never reused.
+Otherwise ("origin": "machine"): Amazon Translate, the deterministic rule checks, then the
+decision service's POST /judge (Andrew's stack), which answers with its live prompt version. A sentence passes when
 the rule checks pass and /judge does not flag it. When /judge is unavailable (503, timeout, not
 configured), the rule checks decide on their own and the response says so.
 
@@ -15,6 +18,8 @@ Settings (environment variables, set by Terraform):
   REVIEW_TABLE           DynamoDB table of review items
   LOG_BUCKET, LOG_PREFIX where request records are written
   METRICS_NAMESPACE      CloudWatch namespace
+  MEMORY_VECTOR_BUCKET, MEMORY_INDEX, EMBED_MODEL_ID, EMBED_DIMENSIONS
+                         translation memory (api/memory.py); unset = memory off
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from typing import Any, Callable
 
 from api import metrics
 from api.judge_client import JudgeClient, JudgeUnavailable
+from api.memory import TranslationMemory
 from api.reviews import ReviewStore, new_review_item
 from api.text import InputError, prepare
 from models.decision.checks import run_checks
@@ -40,6 +46,7 @@ logger.setLevel(logging.INFO)
 
 DEMO_NOTICE = "Demo only. Do not enter patient information."
 RULES_ONLY = "rules-only"
+MEMORY_ONLY = "memory-only"  # PromptVersion of a request answered entirely from translation memory
 
 
 class LiveService:
@@ -54,8 +61,10 @@ class LiveService:
         reviews: ReviewStore | None = None,
         judge_factory: Callable[[dict[str, str]], Any] = lambda env: JudgeClient(env.get("JUDGE_API_URL", "")),
         emit: Callable[[str], None] = print,
+        memory: TranslationMemory | None = None,
     ) -> None:
         self.env = env
+        self.memory = memory
         self.translator = translator
         self.s3 = s3
         self.reviews = reviews
@@ -66,17 +75,30 @@ class LiveService:
         start = time.perf_counter()
         request_id = str(uuid.uuid4())
         sentences, target_lang = prepare(text, target_lang)
+        stats = {"memory_hits": 0, "memory_errors": 0}
 
+        # The judge is created when the first fresh sentence needs it, so a request answered
+        # entirely from memory never calls (or counts a failure of) the decision service.
+        judge: Any = None
+        judge_ready = False
         judge_error: str | None = None
-        try:
-            judge = self.judge_factory(self.env)
-        except JudgeUnavailable as exc:
-            judge, judge_error = None, str(exc)
 
         results = []
         versions: list[str] = []
         translate_ms = judge_ms = 0.0
         for i, source in enumerate(sentences):
+            reused = self._from_memory(i, source, target_lang, stats)
+            if reused is not None:
+                results.append(reused)
+                continue
+
+            if not judge_ready:
+                judge_ready = True
+                try:
+                    judge = self.judge_factory(self.env)
+                except JudgeUnavailable as exc:
+                    judge, judge_error = None, str(exc)
+
             t = self.translator.translate(source, source_lang="en", target_lang=target_lang)
             translate_ms += t.latency_ms
             checks = run_checks(source, t.translated_text, "en", target_lang)
@@ -102,6 +124,7 @@ class LiveService:
                     "verdict": "review" if reasons else "pass",
                     "reasons": reasons,
                     "checks_passed": checks.passed,
+                    "origin": "machine",
                     "judge": None
                     if judgment is None
                     else {
@@ -115,14 +138,19 @@ class LiveService:
                 }
             )
 
-        prompt_version = versions[0] if versions else RULES_ONLY
-        judged_all = len(versions) == len(results)
+        # Only fresh (machine) sentences decide the prompt version and the judge status.
+        fresh = [r for r in results if r["origin"] == "machine"]
+        if not fresh:
+            prompt_version, judge_status = MEMORY_ONLY, "ok"
+        else:
+            prompt_version = versions[0] if versions else RULES_ONLY
+            judge_status = "ok" if len(versions) == len(fresh) else ("partial" if versions else "unavailable")
         flagged = [r for r in results if r["verdict"] == "review"]
         record = {
             "request_id": request_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "prompt_version": prompt_version,
-            "judge_status": "ok" if judged_all else ("partial" if versions else "unavailable"),
+            "judge_status": judge_status,
             "judge_error": judge_error,
             "translation_model": getattr(self.translator, "model_name", "amazon-translate"),
             "source_lang": "en",
@@ -130,16 +158,47 @@ class LiveService:
             "verdict": "review" if flagged else "pass",
             "translation": "\n".join(r["translation"] for r in results),
             "sentences": results,
+            "memory_hits": stats["memory_hits"],
             "notice": DEMO_NOTICE,
         }
-        record["review_ids"] = self._create_reviews(record, sentences)
+        record["review_ids"] = self._create_reviews(record, sentences, stats)
         record["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
         self._log_record(record)
-        self._emit_metrics(record, translate_ms, judge_ms)
+        self._emit_metrics(record, translate_ms, judge_ms, stats)
         return record
 
+    # ---- translation memory: exact matches only; any failure means "no memory" ---------------
+    def _from_memory(self, index: int, source: str, target_lang: str, stats: dict[str, int]) -> dict[str, Any] | None:
+        if self.memory is None:
+            return None
+        try:
+            entry = self.memory.lookup(source, target_lang)
+        except Exception:
+            stats["memory_errors"] += 1
+            logger.exception("Translation memory lookup failed; translating normally")
+            return None
+        if entry is None:
+            return None
+        # Safety belt: the free rule checks must also pass on the stored translation.
+        checks = run_checks(source, entry.translation, "en", target_lang)
+        if not checks.passed:
+            logger.warning("Ignoring memory entry %s: rule checks failed: %s", entry.key, "; ".join(checks.reasons))
+            return None
+        stats["memory_hits"] += 1
+        return {
+            "index": index,
+            "source": source,
+            "translation": entry.translation,
+            "verdict": "pass",
+            "reasons": [],
+            "checks_passed": True,
+            "origin": "memory",
+            "memory": entry.provenance(),
+            "judge": None,
+        }
+
     # ---- side effects; a failure here must not lose the translation ---------------------------
-    def _create_reviews(self, record: dict[str, Any], sentences: list[str]) -> list[str]:
+    def _create_reviews(self, record: dict[str, Any], sentences: list[str], stats: dict[str, int]) -> list[str]:
         if self.reviews is None:
             return []
         ids = []
@@ -152,6 +211,7 @@ class LiveService:
                 context=sentences,
                 prompt_version=record["prompt_version"],
                 target_lang=record["target_lang"],
+                references=self._references(sentence["source"], record["target_lang"], stats),
             )
             try:
                 self.reviews.create(item)
@@ -160,6 +220,17 @@ class LiveService:
             except Exception:
                 logger.exception("Could not create a review item for request %s", record["request_id"])
         return ids
+
+    def _references(self, source: str, target_lang: str, stats: dict[str, int]) -> list[dict[str, Any]]:
+        """Similar past decisions, shown to the reviewer only. Never put into a translation."""
+        if self.memory is None:
+            return []
+        try:
+            return self.memory.references(source, target_lang)
+        except Exception:
+            stats["memory_errors"] += 1
+            logger.exception("Could not fetch reference decisions; the review item has none")
+            return []
 
     def _log_record(self, record: dict[str, Any]) -> None:
         bucket = self.env.get("LOG_BUCKET")
@@ -172,8 +243,11 @@ class LiveService:
         except Exception:
             logger.exception("Could not log request %s to S3", record["request_id"])
 
-    def _emit_metrics(self, record: dict[str, Any], translate_ms: float, judge_ms: float) -> None:
-        sentences = record["sentences"]
+    def _emit_metrics(self, record: dict[str, Any], translate_ms: float, judge_ms: float,
+                      stats: dict[str, int]) -> None:
+        # Sentence counts are FRESH sentences only (memory hits are reported as MemoryHits), so
+        # per-prompt-version flag rates stay comparable as the memory grows.
+        sentences = [s for s in record["sentences"] if s["origin"] == "machine"]
         judged = [s for s in sentences if s["judge"]]
         m: dict[str, tuple[Any, str]] = {
             "Requests": (1, "Count"),
@@ -184,6 +258,8 @@ class LiveService:
             "JudgeFlags": (sum(s["judge"]["flagged"] for s in judged), "Count"),
             "JudgeFailures": (int(record["judge_error"] is not None), "Count"),
             "ReviewsCreated": (len(record["review_ids"]), "Count"),
+            "MemoryHits": (stats["memory_hits"], "Count"),
+            "MemoryErrors": (stats["memory_errors"], "Count"),
             "LatencyMs": (record["latency_ms"], "Milliseconds"),
             "TranslateLatencyMs": (round(translate_ms, 1), "Milliseconds"),
         }
@@ -210,6 +286,7 @@ def _default_service() -> LiveService:
             translator=TranslationClient(),
             s3=boto3.client("s3"),
             reviews=ReviewStore(table, boto3.client("dynamodb")) if table else None,
+            memory=TranslationMemory.from_env(env),  # None (off) unless MEMORY_* are set
         )
     return _service
 
