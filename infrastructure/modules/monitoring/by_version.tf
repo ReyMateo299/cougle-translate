@@ -270,7 +270,7 @@ locals {
         height = 6
         properties = {
           title   = g.title
-          region  = data.aws_region.current.name
+          region  = data.aws_region.current.region
           view    = "timeSeries"
           stacked = false
           period  = var.alarm_period_seconds
