@@ -100,6 +100,11 @@ python -m evaluation.labeled.build_labeled_set --bucket <BucketName> --review 10
 - Version numbers can skip (for example v3 missing) if a registration failed midway.
 - Auto-revision candidates are always `PendingManualApproval`; only `POST /prompts/{v}/promote`
   makes a version live.
+- The live version lives in the SSM parameter `/cougle-translate/dev/decision/live-prompt-version`,
+  which the service stack creates with the value `seed_version`. Any change to that parameter's
+  template properties (its value from `seed_version`, its description) makes CloudFormation write
+  the template value again, which resets the live version to the seed. Never change
+  `seed_version` in `cdk.json` after the first deploy; promote instead (`POST /prompts/{v}/promote`).
 
 ### Why model packages point at model-ref/
 
@@ -109,6 +114,58 @@ service bucket, not the endpoint stack's model bucket (the fallback for spec ris
 bucket comes and goes with the endpoint stack; the registry must not depend on it. The first
 registration writes a `README.txt` marker there. The real weights' location and the Hugging Face
 model id are on each package as the metadata `decider_model_s3_uri` and `decider_model`.
+
+## Integration notes for the /translate Lambda
+
+Do not edit `api/`, `models/decision/judge.py` or `models/decision/checks.py` for this; call the
+decision service over HTTP.
+
+**Request.** `POST <ApiUrl>/judge` (public, no signing):
+
+```json
+{"source": "Do not drive.", "translation": "Conduzca.", "target_lang": "es",
+ "checks": {"numbers": true, "negation": false, "length": true}}
+```
+
+`checks` is optional. Its values are per-check booleans, true meaning the check passed. Only the
+keys `numbers`, `negation` and `length` are compared with the model (they map to the questions
+`dose_number`, `negation_action` and `omission`); other keys are accepted and ignored.
+`models/decision/checks.py` `run_checks` returns one aggregate `CheckResult(passed, reasons)`, so
+the caller maps each reason to its key by the reason's prefix:
+
+| Reason starts with | Check function | Key |
+|---|---|---|
+| `Numbers changed:` | `check_numbers` | `numbers` = false |
+| `Negation may be lost:` | `check_negation` | `negation` = false |
+| `Translation length is unusual` | `check_length` | `length` = false |
+| `Translation is empty.` / `Translation is identical to the source.` | `check_present` | none (no /judge key) |
+
+A key with no matching reason is true. (Calling `check_numbers`, `check_negation` and
+`check_length` directly and testing for `None` gives the same booleans without parsing text.)
+
+**Response (200).**
+
+```json
+{"prompt_version": "v2", "flagged": true, "flagged_questions": ["critical", "negation_action"],
+ "answers": {"critical": {"p": 0.91, "flag": true}, "negation_action": {"p": 0.88, "flag": true},
+             "dose_number": {"p": 0.04, "flag": false}, "drug_name": {"p": 0.03, "flag": false},
+             "omission": {"p": 0.12, "flag": false},
+             "quality": {"label": "poor", "p": 0.41, "score": 1.2}},
+ "rule_agreement": {"numbers": "agree", "negation": "agree", "length": "agree"},
+ "model": "strands-decider-E4B-gemma4-v2-2611", "latency_ms": 612.4}
+```
+
+`flagged` is the decision: true means at least one question met its threshold in the live prompt
+version. `rule_agreement` has an entry only for the checks that were sent.
+
+**503** `{"error": "decision model unavailable"}` means the endpoint is down, slow (the client gives
+up after 10 s) or answered badly. The caller should fall back to its own rule checks rather than
+fail the translation. A 400 means a bad request (missing text, `target_lang` other than `es`, or
+non-boolean `checks`).
+
+**Do not load v2 locally.** `models/decision/prompts/v2.json` has per-question thresholds and no
+top-level `"threshold"`, so `models/decision/judge.py` `PromptVersion.load("v2")` raises
+`KeyError`. The live path should call `/judge`, which also follows promotions of newer versions.
 
 ## Tests
 

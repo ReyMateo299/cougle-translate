@@ -15,7 +15,7 @@ from typing import Any
 
 from decision_service.decider import build_request, endpoint_in_service, extract_probabilities
 from decision_service.metrics import emf_line
-from decision_service.prompts import PromptError, thresholds, validate_prompt, with_thresholds
+from decision_service.prompts import thresholds, validate_prompt, with_thresholds
 from decision_service.rewrite import SYSTEM_PROMPT, build_message, parse_response
 from decision_service.scoring import (
     better_than, false_alarms, meets_targets, misses, rank, score, sweep_thresholds,

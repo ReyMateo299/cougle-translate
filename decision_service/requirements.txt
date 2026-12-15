@@ -1,2 +1,2 @@
 # Installed into the Lambda package by cdk/lib/python-code.ts. boto3 comes with the runtime.
-anthropic[bedrock]>=1.0.0
+anthropic[bedrock]==2.21.0

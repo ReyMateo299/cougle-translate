@@ -8,6 +8,7 @@ answer is {"type": "score", "score": expected level, "probabilities": {"0": p, .
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from decision_service.prompts import flag_questions, thresholds
@@ -48,6 +49,8 @@ def extract_probabilities(prompt: dict[str, Any], response: Any) -> dict[str, fl
             out[key] = float(answers[key]["noul"])
         except (KeyError, TypeError, ValueError) as exc:
             raise DeciderUnavailable(f"Missing or bad answer for {key!r}: {answers.get(key)!r:.200}") from exc
+        if not (math.isfinite(out[key]) and 0.0 <= out[key] <= 1.0):
+            raise DeciderUnavailable(f"Probability for {key!r} is not in [0, 1]: {out[key]!r}")
     return out
 
 

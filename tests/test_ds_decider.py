@@ -54,6 +54,16 @@ def test_extract_probabilities_and_missing_answer():
         extract_probabilities(V2, broken)
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -0.01, 1.01, "nan"])
+def test_extract_probabilities_rejects_non_finite_or_out_of_range(bad):
+    with pytest.raises(DeciderUnavailable):
+        extract_probabilities(V2, _response({**LOW, "omission": bad}))
+
+
+def test_extract_probabilities_accepts_bounds():
+    assert extract_probabilities(V2, _response({**LOW, "omission": 0.0, "critical": 1.0}))["critical"] == 1.0
+
+
 def test_flagged_questions_uses_each_threshold():
     probs = {**LOW, "dose_number": 0.95, "critical": 0.5}
     assert flagged_questions(probs, {k: 0.5 for k in probs}) == ["critical", "dose_number"]
