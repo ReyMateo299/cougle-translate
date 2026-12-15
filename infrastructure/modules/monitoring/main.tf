@@ -103,7 +103,7 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
 # ── P3: degraded service ─────────────────────────────────────────────────────
 resource "aws_cloudwatch_metric_alarm" "judge_unavailable" {
   alarm_name          = "${local.name}-P3-decision-service-unavailable"
-  alarm_description   = "P3: /judge failed on 3 or more requests in 15 minutes, so /translate is running on rule checks only. Check the decider endpoint (scripts/decider-down.sh). Actions are suppressed unless decision_model_expected is true."
+  alarm_description   = "P3: /judge failed on 3 or more requests in 15 minutes, so /translate sends machine translations without a judgment to human review. Check the decider endpoint (scripts/decider-down.sh). Actions are suppressed unless decision_model_expected is true."
   namespace           = local.ns
   metric_name         = "JudgeFailures"
   statistic           = "Sum"

@@ -118,7 +118,9 @@ def test_judge_client_sends_contract_request_and_parses_response():
 @pytest.mark.parametrize(
     "opener",
     [FakeOpener(status=503), FakeOpener(status=400), FakeOpener(error=TimeoutError("slow")),
-     FakeOpener(error=urllib.error.URLError("dns")), FakeOpener({"answers": {}})],
+     FakeOpener(error=urllib.error.URLError("dns")), FakeOpener({"answers": {}}),
+     FakeOpener({**JUDGE_200, "flagged": None}), FakeOpener({**JUDGE_200, "flagged": 0}),
+     FakeOpener({**JUDGE_200, "prompt_version": None}), FakeOpener({**JUDGE_200, "prompt_version": " "})],
 )
 def test_judge_client_raises_unavailable(opener):
     with pytest.raises(JudgeUnavailable):
@@ -221,16 +223,64 @@ def test_failed_rule_check_goes_to_review_even_if_judge_passes():
     assert reviews.items[0]["flag_source"] == "rules"
 
 
-def test_judge_down_falls_back_to_rule_checks():
+def test_judge_down_sends_every_machine_sentence_to_review():
     judge = FakeJudge(down=True)
-    table = {**TABLE, "Take 5 mg.": "Tome 50 mg."}
+    hold = "Hold your metoprolol if your heart rate is below 60."
+    table = {
+        "Do not drive.": TABLE["Do not drive."],
+        hold: "Mantenga el metoprolol si su frecuencia cardíaca está por debajo de 60.",
+        "Take 5 mg.": "Tome 50 mg.",
+    }
     service, reviews, _, lines = make_service(judge, table)
-    _, body = call(service, "Take 1 tablet twice daily. Do not drive. Take 5 mg.")
+    status, body = call(service, f"Do not drive. {hold} Take 5 mg.")
+    assert status == 200 and body["verdict"] == "review"
     assert body["judge_status"] == "unavailable" and body["prompt_version"] == "rules-only"
-    assert [s["verdict"] for s in body["sentences"]] == ["pass", "pass", "review"]  # rules decide
+    assert [s["verdict"] for s in body["sentences"]] == ["review", "review", "review"]
+    assert [s["checks_passed"] for s in body["sentences"]] == [True, True, False]
+    assert all(s["judge"] is None for s in body["sentences"])
+    assert all(any("Decision model unavailable" in reason for reason in s["reasons"]) for s in body["sentences"])
+    assert any("Numbers changed" in reason for reason in body["sentences"][2]["reasons"])
     assert judge.calls == 1  # gave up on /judge after the first failure
-    assert len(reviews.items) == 1
-    assert json.loads(lines[0])["JudgeFailures"] == 1
+    assert [item["source"] for item in reviews.items] == list(table)
+    assert all(item["status"] == "pending" for item in reviews.items)
+    assert [item["flag_source"] for item in reviews.items] == ["fallback", "fallback", "rules"]
+    assert body["review_ids"] == [item["review_id"] for item in reviews.items]
+    metrics = json.loads(lines[0])
+    assert metrics["JudgeFailures"] == 1 and metrics["ReviewsCreated"] == 3
+    assert metrics["FallbackReviews"] == 2
+
+
+def test_unconfigured_judge_sends_machine_translation_to_review():
+    reviews = FakeReviews()
+    service = LiveService({}, translator=FakeTranslator(TABLE), reviews=reviews, emit=lambda _: None)
+
+    status, body = call(service, "Do not drive.")
+
+    assert status == 200 and body["verdict"] == "review" and body["judge_status"] == "unavailable"
+    (item,) = reviews.items
+    assert item["source"] == "Do not drive." and item["prompt_version"] == "rules-only"
+    assert body["review_ids"] == [item["review_id"]]
+
+
+def test_partial_judge_outage_routes_unjudged_sentences_to_review():
+    class JudgeThatFailsAfterOneSentence(FakeJudge):
+        def judge(self, source, translation, target_lang="es"):
+            self.down = self.calls > 0
+            return super().judge(source, translation, target_lang)
+
+    judge = JudgeThatFailsAfterOneSentence()
+    table = {**TABLE, "Rest today.": "Descanse hoy."}
+    service, reviews, _, _ = make_service(judge, table)
+
+    status, body = call(service, "Take 1 tablet twice daily. Do not drive. Rest today.")
+
+    assert status == 200 and body["verdict"] == "review"
+    assert body["judge_status"] == "partial" and body["prompt_version"] == "v2"
+    assert [s["verdict"] for s in body["sentences"]] == ["pass", "review", "review"]
+    assert body["sentences"][0]["judge"]["prompt_version"] == "v2"
+    assert judge.calls == 2
+    assert [item["source"] for item in reviews.items] == ["Do not drive.", "Rest today."]
+    assert all(item["prompt_version"] == "rules-only" for item in reviews.items)
 
 
 def test_review_store_failure_does_not_lose_the_translation():

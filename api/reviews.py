@@ -95,6 +95,12 @@ def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[
     judge = sentence.get("judge")
     rules_flagged = not sentence["checks_passed"]
     judge_flagged = bool(judge and judge.get("flagged"))
+    if judge_flagged:
+        flag_source = "both" if rules_flagged else "judge"
+    elif sentence.get("judge_unavailable") and not rules_flagged:
+        flag_source = "fallback"
+    else:
+        flag_source = "rules"
     return {
         "review_id": str(uuid.uuid4()),
         "status": "pending",
@@ -105,7 +111,7 @@ def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[
         "machine_translation": sentence["translation"],
         "target_lang": target_lang,
         "reasons": sentence["reasons"],
-        "flag_source": "both" if rules_flagged and judge_flagged else ("judge" if judge_flagged else "rules"),
+        "flag_source": flag_source,
         "prompt_version": prompt_version,
         "judge": judge,
         "context": context,

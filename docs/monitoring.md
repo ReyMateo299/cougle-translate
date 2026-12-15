@@ -19,7 +19,7 @@ Both sources write one JSON line per call in [CloudWatch embedded metric format]
 | `COUGleTranslate/Live` | `api/metrics.py`, called from `api/handler.py` (`/translate`) and `api/reviews_handler.py` (reviews) |
 | `COUGleTranslate/Decision` | `decision_service/metrics.py` (`/judge` and the revision loop) |
 
-`PromptVersion` is the live prompt version from the decision service's registry (for example `v2`). Two other values appear: **`rules-only`** when `/judge` was unavailable and the rule checks decided alone, and **`memory-only`** when every sentence of the request was reused from the translation memory (so nothing was translated or judged). Neither is a prompt version, so **neither goes in the by-version alarms**.
+`PromptVersion` is the live prompt version from the decision service's registry (for example `v2`). Two other values appear: **`rules-only`** when `/judge` was unavailable for every freshly translated sentence and those sentences require human review, and **`memory-only`** when every sentence of the request was reused from the translation memory (so nothing was translated or judged). Neither is a prompt version, so **neither goes in the by-version alarms**.
 
 ### Live path (`COUGleTranslate/Live`)
 
@@ -32,13 +32,14 @@ Both sources write one JSON line per call in [CloudWatch embedded metric format]
 | `CheckFailures` | Sentences that failed a rule check (numbers, negation, length) |
 | `JudgeFlags` | Sentences the decision model flagged |
 | `JudgeFailures` | 1 if `/judge` was unavailable during the request |
+| `FallbackReviews` | Fresh sentences that passed the rule checks and required human review because `/judge` was unavailable |
 | `ReviewsCreated` | Review items created |
 | `LatencyMs`, `TranslateLatencyMs` | Whole request, and Amazon Translate time |
 | `JudgeLatencyMs` | Decision model time, all sentences added up. Missing when it answered nothing |
 | `ReviewsApproved`, `ReviewsRevised` | Reviewer decisions (from the reviews Lambda) |
 | `JudgeFalseAlarms`, `JudgeConfirmed`, `RuleFalseAlarms`, `RuleConfirmed` | Reviewer verdicts on flags: overturned (false alarm) or confirmed. This is our ground truth for model quality |
 
-**Flag rate** = `Sum(FlaggedSentences) / Sum(Sentences)`, the share of sentences sent to review. We count sentences, not requests: a request is flagged if *any* sentence is, so at a 10% sentence rate a 5-sentence note is flagged about 41% of the time and a 15-sentence note about 79%. A request-level rate would mostly measure note length, not the prompt version. A plain alarm cannot divide, so the by-version alarms and graph use metric math.
+**Flag rate** = `Sum(FlaggedSentences) / Sum(Sentences)`, the share of sentences sent to review. We count sentences, not requests: a request is flagged if *any* sentence is, so at a 10% sentence rate a 5-sentence note is flagged about 41% of the time and a 15-sentence note about 79%. A request-level rate would mostly measure note length, not the prompt version. A plain alarm cannot divide, so the by-version alarms and graph use metric math. When the judge stops partway through a request, live metrics use the first successful prompt version for the whole request. The version’s flag rate can include outage reviews from that request. Check `JudgeFailures` and `FallbackReviews` when investigating a spike.
 
 ### Decision service (`COUGleTranslate/Decision`)
 
@@ -98,7 +99,7 @@ Prices are US East (N. Virginia) from the [CloudWatch pricing page](https://aws.
 
 **Custom metrics scale with versions, not traffic.** CloudWatch bills every unique metric name and dimension value as its own metric. By the code today:
 
-- Live: 17 metrics for the overall total plus 17 for each `PromptVersion` value (`v2`, and `rules-only` whenever `/judge` is down), so about 51.
+- Live: 18 metrics for the overall total plus 18 for each `PromptVersion` value (`v2`, and `rules-only` whenever `/judge` is down), so about 54.
 - Decision service: about 24 metrics for the total plus 24 for each real version, so about 48.
 - Total: **about 100 metrics, or roughly $27 a month if they all stay published all month** (after the 10 free). Each new promoted prompt version adds about 41 more, roughly $12 a month.
 

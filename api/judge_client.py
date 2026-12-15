@@ -6,7 +6,7 @@ Contract (cdk/README.md, "Integration notes for the /translate Lambda"):
              "checks": {"numbers": bool, "negation": bool, "length": bool}}   # true = check passed
   200       {"prompt_version", "flagged", "flagged_questions", "answers", "rule_agreement",
              "model", "latency_ms"}
-  503       decision model unavailable (endpoint down, slow, bad answer): fall back to rule checks
+  503       decision model unavailable (endpoint down, slow, bad answer): require human review
   400       bad request
 
 The service owns the prompt versions: whatever version is live in its registry is what answers,
@@ -38,7 +38,7 @@ QUESTION_LABELS = {
 
 
 class JudgeUnavailable(RuntimeError):
-    """The decision service could not answer; the caller falls back to its rule checks."""
+    """The decision service could not provide a usable judgment."""
 
 
 @dataclass(frozen=True)
@@ -81,14 +81,14 @@ class JudgeClient:
             "target_lang": target_lang,
             "checks": rule_flags(source, translation, "en", target_lang),
         }
-        request = urllib.request.Request(
-            self.url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={"content-type": "application/json"},
-            method="POST",
-        )
         start = time.perf_counter()
         try:
+            request = urllib.request.Request(
+                self.url,
+                data=json.dumps(body).encode("utf-8"),
+                headers={"content-type": "application/json"},
+                method="POST",
+            )
             with self._open(request, timeout=TIMEOUT_SECONDS) as response:
                 result = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
@@ -98,10 +98,14 @@ class JudgeClient:
         latency_ms = round((time.perf_counter() - start) * 1000, 1)
 
         try:
+            flagged = result["flagged"]
+            version = result["prompt_version"]
+            if not isinstance(flagged, bool) or not isinstance(version, str) or not version.strip():
+                raise ValueError("Expected a boolean flag and a nonempty prompt version.")
             answers = result.get("answers", {})
             return Judgment(
-                flagged=bool(result["flagged"]),
-                prompt_version=str(result["prompt_version"]),
+                flagged=flagged,
+                prompt_version=version,
                 flagged_questions=list(result.get("flagged_questions", [])),
                 probabilities={q: float(a["p"]) for q, a in answers.items() if isinstance(a, dict) and "flag" in a},
                 model=str(result.get("model", "")),
