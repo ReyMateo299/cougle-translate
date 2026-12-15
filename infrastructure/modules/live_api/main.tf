@@ -75,9 +75,16 @@ resource "aws_dynamodb_table" "reviews" {
   # GET /reviews?status=pending lists by status, oldest first.
   global_secondary_index {
     name            = "status-created_at"
-    hash_key        = "status"
-    range_key       = "created_at"
     projection_type = "ALL"
+
+    key_schema {
+      attribute_name = "status"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "created_at"
+      key_type       = "RANGE"
+    }
   }
 
   point_in_time_recovery {
