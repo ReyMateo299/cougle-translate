@@ -66,7 +66,7 @@ DeciderEndpointStack (CDK, about $1/hour, destroyed after every session)
 
 | Path | Contents |
 |---|---|
-| `cdk/` | TypeScript CDK app: `bin/app.ts`, `lib/decider-endpoint-stack.ts`, `lib/decision-service-stack.ts`, jest tests |
+| `cdk/` | TypeScript CDK app: `bin/app.ts`, `lib/decider-endpoint-stack.ts`, `lib/decision-service-stack.ts`, `node:test` tests |
 | `decision_service/` | Python Lambda code: `judge`, `decide`, `prompts`, `revision` handlers and shared library |
 | `models/decision/prompts/v2.json` | The six-question set; uploaded to S3 and registered on first deploy |
 | `evaluation/labeled/` | `build_labeled_set.py` and a small hand-written placeholder set for unit tests |
@@ -231,9 +231,10 @@ Triggers: `POST /prompts/evaluate`, or the CloudWatch alarms via EventBridge (at
 alarm-started run every 6 hours). One run at a time.
 
 1. **Check endpoint.** If it is not `InService`, record "skipped: endpoint down" and stop.
-2. **Score the live version** on the `dev` split (Map state, batches of 25). Metrics:
+2. **Score the live version** on the `dev` split. Each scoring pass is one Lambda step (15-minute limit, enough for about
+   600 examples at 4 requests at a time). Metrics:
    recall (broken examples flagged), false-alarm rate (correct examples flagged), recall per
-   error type, quality label accuracy. Targets (context values): recall >= 0.90 and false
+   error type. Targets (context values): recall >= 0.90 and false
    alarms <= 0.15. Meets both: record "healthy" and stop.
 3. **Retune thresholds** from the step 2 probabilities (no model calls): per question, sweep
    0.10 to 0.90 by 0.05 (coordinate search), maximizing recall with false alarms <= target.
@@ -272,9 +273,9 @@ Live judging is Strands Decider only.
 
 - **Python (pytest, free):** prompt validation; Strands Decider request building and response
   parsing; flagging and rule agreement; scoring math; threshold sweep; Claude output
-  validation; acceptance rule; labeled data injection and splitting. AWS clients are fakes or
-  `moto` (Model Registry, SSM, S3).
-- **CDK (jest, free):** synthesized templates have the expected resources; write routes
+  validation; acceptance rule; labeled data injection and splitting. AWS clients are small
+  hand-written fakes (SageMaker, SSM, S3, SageMaker runtime), as in `tests/test_live_path.py`.
+- **CDK (`node:test` + CDK assertions, free):** synthesized templates have the expected resources; write routes
   use IAM auth; endpoint instance type from context; no hardcoded `cougle-translate-dev`.
 - Both run in `.github/workflows/ci.yml`.
 - **Live (team account, short sessions):** deploy the service stack; deploy the endpoint
