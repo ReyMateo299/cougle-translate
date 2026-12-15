@@ -141,7 +141,7 @@ def make_deps(**overrides: Any):
         live_param="/cougle-translate/dev/decision/live-prompt-version", group_name="grp",
         image_uri="img:tag", model_data_uri="s3://models/ep/main/",
         state_machine_arn="arn:aws:states:us-east-1:111122223333:stateMachine:cougle-translate-dev-revision",
-        bedrock_model_id="openai.gpt-oss-120b-1:0", region="us-east-1",
+        bedrock_model_id="us.anthropic.claude-haiku-4-5-20251001-v1:0", region="us-east-1",
         recall_target=0.9, fa_target=0.15, max_attempts=3, alarm_cooldown_hours=6.0,
     )
     deps = Deps(

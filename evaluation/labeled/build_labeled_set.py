@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--test-fraction", type=float, default=0.3)
     ap.add_argument("--seed", type=int, default=479)
     ap.add_argument("--llm", type=int, default=40, help="subtle errors from an LLM on Bedrock (0 to skip)")
-    ap.add_argument("--bedrock-model", default="openai.gpt-oss-120b-1:0")
+    ap.add_argument("--bedrock-model", default="us.anthropic.claude-haiku-4-5-20251001-v1:0")
     ap.add_argument("--region", default="us-east-1")
     ap.add_argument("--no-translate", action="store_true", help="skip sources that need Amazon Translate")
     ap.add_argument("--bucket", help="upload dev.jsonl and test.jsonl to s3://<bucket>/labeled/")

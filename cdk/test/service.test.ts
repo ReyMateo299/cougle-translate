@@ -9,7 +9,9 @@ import { dlcImageUri, namesFor } from "../lib/naming";
 
 const names = namesFor("cougle-translate", "dev");
 
-function template(purge = false) {
+function template(opts: boolean | { purge?: boolean; bedrockModelId?: string } = false) {
+  const { purge = false, bedrockModelId = "us.anthropic.claude-haiku-4-5-20251001-v1:0" } =
+    typeof opts === "boolean" ? { purge: opts } : opts;
   const app = new App({ context: { "aws:cdk:bundling-stacks": [] } });
   const stack = new DecisionServiceStack(app, "S", {
     env: { account: "111122223333", region: "us-east-1" },
@@ -20,7 +22,7 @@ function template(purge = false) {
     modelRevision: "main",
     modelDataUri: names.modelDataUri("111122223333", "main"),
     seedVersion: "v2",
-    bedrockModelId: "openai.gpt-oss-120b-1:0",
+    bedrockModelId,
     bedrockActions: ["bedrock:InvokeModel"],
     recallTarget: 0.9, faTarget: 0.15, maxAttempts: 3, alarmCooldownHours: 6,
     disagreementThreshold: 0.3, flagRateThreshold: 0.5, minJudged: 20, purge,
@@ -120,6 +122,20 @@ test("rewrite function may invoke only the configured Bedrock model", () => {
     Roles: [{ Ref: roleId }],
     PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
       Action: "bedrock:InvokeModel",
+      // A cross-region inference profile: the profile itself plus the model in every region it routes to.
+      Resource: Match.arrayWith([
+        "arn:aws:bedrock:us-east-1:111122223333:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
+      ]),
+    })]) },
+  });
+});
+
+test("an in-region model id gets only its foundation-model ARN", () => {
+  const t = template({ bedrockModelId: "openai.gpt-oss-120b-1:0" });
+  t.hasResourceProperties("AWS::IAM::Policy", {
+    PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+      Action: "bedrock:InvokeModel",
       Resource: "arn:aws:bedrock:us-east-1::foundation-model/openai.gpt-oss-120b-1:0",
     })]) },
   });
@@ -129,8 +145,8 @@ test("no policy grants a bedrock-mantle action", () => {
   assert.ok(!JSON.stringify(template().toJSON()).includes("bedrock-mantle"));
 });
 
-test("cdk.json grants bedrock:InvokeModel on gpt-oss-120b", () => {
+test("cdk.json grants bedrock:InvokeModel on Claude Haiku 4.5", () => {
   const cdkJson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "cdk.json"), "utf8"));
   assert.deepEqual(cdkJson.context.bedrock_actions, ["bedrock:InvokeModel"]);
-  assert.equal(cdkJson.context.bedrock_model_id, "openai.gpt-oss-120b-1:0");
+  assert.equal(cdkJson.context.bedrock_model_id, "us.anthropic.claude-haiku-4-5-20251001-v1:0");
 });

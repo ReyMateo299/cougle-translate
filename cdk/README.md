@@ -91,8 +91,8 @@ python -m evaluation.labeled.build_labeled_set --bucket <BucketName> --review 10
 
 ## LLM on Bedrock
 
-The loop 2 rewrite and the `--llm` labeled-data injection call an LLM on Bedrock (default OpenAI gpt-oss-120b,
-set `bedrock_model_id` in `cdk.json`) through the Converse API. Use an in-region on-demand model ID such as `openai.gpt-oss-120b-1:0`: the IAM grant covers `foundation-model/<id>` only, so an inference-profile ID (`us.…`) would be denied. The rewrite role gets `bedrock:InvokeModel` on
+The loop 2 rewrite and the `--llm` labeled-data injection call an LLM on Bedrock (default Claude Haiku 4.5,
+set `bedrock_model_id` in `cdk.json`) through the Converse API. Both kinds of model ID work: an in-region on-demand ID (`openai.gpt-oss-120b-1:0`) is granted its `foundation-model/<id>` ARN, and a cross-region inference-profile ID (`us.anthropic.…`, required for Claude) is granted the profile plus the base model in every region it routes to. The rewrite role gets `bedrock:InvokeModel` on
 that one model's ARN only. See the top-level README for switching models.
 
 ## Prompt versions

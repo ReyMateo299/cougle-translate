@@ -60,8 +60,8 @@ pip install -r requirements.txt
 pytest
 ```
 
-> LLM on Bedrock: the team account has no Claude Marketplace agreement, so the decision service uses an LLM on
-> Bedrock (default OpenAI gpt-oss-120b, `openai.gpt-oss-120b-1:0`). Any on-demand Bedrock text model
+> LLM on Bedrock: the team account's Claude Opus 5.5 quota is 0, so the decision service uses an LLM on
+> Bedrock (default Claude Haiku 4.5, `us.anthropic.claude-haiku-4-5-20251001-v1:0`). Any on-demand Bedrock text model
 > works by changing `bedrock_model_id` in `cdk/cdk.json`, as long as it returns JSON and handles Spanish.
 
 ```bash

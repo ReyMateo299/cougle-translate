@@ -20,7 +20,7 @@ This branch adds:
    with evaluation scores and human approval.
 4. **Revision (loop 2):** a Step Functions workflow that scores the live question set on
    labeled examples and, if it scores poorly, produces a better candidate (threshold retune,
-   then an LLM rewrite on Bedrock: default OpenAI gpt-oss-120b, set `bedrock_model_id`) and registers it for human approval.
+   then an LLM rewrite on Bedrock: default Claude Haiku 4.5, set `bedrock_model_id`) and registers it for human approval.
 5. **Labeled data:** a script that builds labeled examples (correct translations and copies
    with injected errors) from the team's example data.
 
@@ -217,7 +217,7 @@ context values; if Santiago prefers to own the alarms, the stack accepts an alar
    Translate. These count as correct after a spot check (`--review` prints a sample).
 3. **Rule-injected errors:** change a number or unit, delete a negation, swap a drug name
    for another from the same dataset, drop a clause. Each copy records the error type.
-4. **LLM-injected errors:** a smaller batch of subtle errors from an LLM on Bedrock (default OpenAI gpt-oss-120b, set `bedrock_model_id`)
+4. **LLM-injected errors:** a smaller batch of subtle errors from an LLM on Bedrock (default Claude Haiku 4.5, set `bedrock_model_id`)
    (frequency or timing changes, before/after meals, route changes), returned as JSON with
    error type; malformed output is discarded.
 5. **Split** by source sentence (every copy of a sentence lands in the same split).
@@ -239,7 +239,7 @@ alarm-started run every 6 hours). One run at a time.
 3. **Retune thresholds** from the step 2 probabilities (no model calls): per question, sweep
    0.10 to 0.90 by 0.05 (coordinate search), maximizing recall with false alarms <= target.
    If both targets are met, this is the candidate; go to 5.
-4. **LLM rewrite** (an LLM on Bedrock, default OpenAI gpt-oss-120b; `bedrock_model_id` is a context value, called through the Converse API, authorized by `bedrock:InvokeModel` on that model's ARN): input is the current prompt
+4. **LLM rewrite** (an LLM on Bedrock, default Claude Haiku 4.5; `bedrock_model_id` is a context value, called through the Converse API, authorized by `bedrock:InvokeModel` on that model's ARN): input is the current prompt
    file, its scores, up to 20 missed and 10 falsely flagged `dev` examples. Output is a new
    prompt file; it may reword instructions and criteria and add questions; it may not remove
    `critical`, exceed 10 questions, or see `test` examples. Invalid output is rejected. Each
@@ -289,7 +289,7 @@ Live judging is Strands Decider only.
 ## Cost
 
 Endpoint `ml.g6.xlarge` about $1 per hour while it exists. Everything else is cents per day.
-An LLM on Bedrock (OpenAI gpt-oss-120b): a fraction of a cent per rewrite attempt and per data build. Ten hours of testing
+An LLM on Bedrock (Claude Haiku 4.5): about a cent per rewrite attempt and per data build. Ten hours of testing
 plus the demo: about $15 to $20.
 
 ## Risks to check first
@@ -298,7 +298,7 @@ plus the demo: about $15 to $20.
    Tell the account owner before the first endpoint deploy.
 2. Whether SageMaker accepts the registry entry form above.
 3. E4B v2 on the DLC image on `ml.g6.xlarge`, and a Spanish sanity check on a few EMEA pairs.
-4. Which Bedrock text model the team account can call. Resolved: the account has no Claude Marketplace agreement, so the default is OpenAI's open-weight `openai.gpt-oss-120b-1:0` (on-demand, us-east-1). Tested live 2026-12-15: 10/10 injected errors valid and in Spanish; the rewrite path returns a valid prompt in about 7 s. `mistral.mistral-large-3-675b-instruct` passed the same checks and is the tested alternative. Any on-demand text model that returns JSON and handles Spanish works by changing `bedrock_model_id`.
+4. Which Bedrock text model the team account can call. Resolved 2026-12-15: the team accepted the AWS Marketplace agreement for Claude Opus 5.5, but the account's Opus 5.5 quota is 0 tokens/minute, so the default is Claude Haiku 4.5 through the `us.anthropic.claude-haiku-4-5-20251001-v1:0` inference profile (tested live: 10/10 injected errors valid and in Spanish; the rewrite path returns a valid prompt in about 5 s). OpenAI `openai.gpt-oss-120b-1:0` and `mistral.mistral-large-3-675b-instruct` passed the same checks and are tested alternatives. Switch to Opus 5.5 (`us.anthropic.claude-opus-5-5`) by changing `bedrock_model_id` once a quota increase is granted.
 5. Presentations are December 16. Build order: endpoint and `/judge`, then registry and
    promote, then labeled data and loop 2, then alarms.
 

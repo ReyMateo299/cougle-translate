@@ -147,7 +147,7 @@ export class DecisionServiceStack extends Stack {
     api.addToRolePolicy(new iam.PolicyStatement({ actions: ["states:StartExecution"], resources: [stateMachineArn] }));
     rewrite.addToRolePolicy(new iam.PolicyStatement({
       actions: props.bedrockActions,
-      resources: [`arn:aws:bedrock:${this.region}::foundation-model/${props.bedrockModelId}`],
+      resources: bedrockModelArns(this.region, this.account, props.bedrockModelId),
     }));
 
     // ---- seed prompt version -----------------------------------------------------------
@@ -230,4 +230,16 @@ export class DecisionServiceStack extends Stack {
     new CfnOutput(this, "LivePromptParam", { value: n.livePromptParam });
     new CfnOutput(this, "ModelPackageGroup", { value: n.groupName });
   }
+}
+
+/** ARNs that bedrock:InvokeModel (and so Converse) needs for a model id. A cross-region inference
+ * profile id such as `us.anthropic.claude-haiku-4-5-20251001-v1:0` needs the profile and the base
+ * model in every region the profile routes to; an in-region id needs only its foundation model. */
+export function bedrockModelArns(region: string, account: string, modelId: string): string[] {
+  const profile = /^(us|eu|apac|global)\.(.+)$/.exec(modelId);
+  if (!profile) return [`arn:aws:bedrock:${region}::foundation-model/${modelId}`];
+  return [
+    `arn:aws:bedrock:${region}:${account}:inference-profile/${modelId}`,
+    `arn:aws:bedrock:*::foundation-model/${profile[2]}`,
+  ];
 }
