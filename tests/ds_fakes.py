@@ -131,3 +131,35 @@ def decider_answer(probs_for: Callable[[str], dict[str, float]], quality_score: 
         return {"model": "fake-decider", "answers": answers}
 
     return answer
+
+
+def make_deps(**overrides: Any):
+    from decision_service.settings import Deps, Settings
+
+    settings = Settings(
+        bucket="svc-bucket", endpoint_name="cougle-translate-dev-decider",
+        live_param="/cougle-translate/dev/decision/live-prompt-version", group_name="grp",
+        image_uri="img:tag", model_data_uri="s3://models/ep/main/",
+        state_machine_arn="arn:aws:states:us-east-1:111122223333:stateMachine:cougle-translate-dev-revision",
+        bedrock_model_id="anthropic.claude-opus-5-5", region="us-east-1",
+        recall_target=0.9, fa_target=0.15, max_attempts=3, alarm_cooldown_hours=6.0,
+    )
+    deps = Deps(
+        settings=overrides.pop("settings", settings),
+        s3=overrides.pop("s3", FakeS3()),
+        sagemaker=overrides.pop("sagemaker", FakeSageMaker({settings.endpoint_name: "InService"})),
+        ssm=overrides.pop("ssm", FakeSSM({settings.live_param: "v2"})),
+        runtime=overrides.pop("runtime", FakeRuntime(None)),
+        sfn=overrides.pop("sfn", FakeSFN()),
+        claude=overrides.pop("claude", None),
+        clock=overrides.pop("clock", lambda: 1_000_000.0),
+    )
+    assert not overrides, f"unknown overrides: {overrides}"
+    return deps
+
+
+def seed_v2(deps) -> None:
+    """Register v2 as Approved and live, as the seed custom resource does."""
+    from decision_service.prompts import PROMPTS_DIR, load_prompt_file
+
+    deps.registry().register(load_prompt_file(PROMPTS_DIR / "v2.json"), status="Approved")

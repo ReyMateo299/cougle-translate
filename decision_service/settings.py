@@ -1,0 +1,93 @@
+"""Settings from Lambda environment variables, and the bundle of AWS clients handlers use."""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any, Callable, Mapping
+
+from decision_service.decider import DeciderClient
+from decision_service.registry import Registry
+
+
+@dataclass(frozen=True)
+class Settings:
+    bucket: str
+    endpoint_name: str
+    live_param: str
+    group_name: str
+    image_uri: str
+    model_data_uri: str
+    state_machine_arn: str
+    bedrock_model_id: str
+    region: str
+    recall_target: float = 0.9
+    fa_target: float = 0.15
+    max_attempts: int = 3
+    alarm_cooldown_hours: float = 6.0
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
+        return cls(
+            bucket=env["BUCKET"],
+            endpoint_name=env["ENDPOINT_NAME"],
+            live_param=env["LIVE_PARAM"],
+            group_name=env["GROUP_NAME"],
+            image_uri=env["IMAGE_URI"],
+            model_data_uri=env["MODEL_DATA_URI"],
+            state_machine_arn=env.get("STATE_MACHINE_ARN", ""),
+            bedrock_model_id=env.get("BEDROCK_MODEL_ID", "anthropic.claude-opus-5-5"),
+            region=env.get("AWS_REGION", "us-east-1"),
+            recall_target=float(env.get("RECALL_TARGET", "0.9")),
+            fa_target=float(env.get("FA_TARGET", "0.15")),
+            max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
+            alarm_cooldown_hours=float(env.get("ALARM_COOLDOWN_HOURS", "6")),
+        )
+
+
+@dataclass
+class Deps:
+    settings: Settings
+    s3: Any
+    sagemaker: Any
+    ssm: Any
+    runtime: Any
+    sfn: Any
+    claude: Callable[[str, str], str] | None = None
+    clock: Callable[[], float] = field(default=time.time)
+
+    def registry(self) -> Registry:
+        s = self.settings
+        return Registry(s3=self.s3, sagemaker=self.sagemaker, ssm=self.ssm, bucket=s.bucket,
+                        group_name=s.group_name, live_param=s.live_param, image_uri=s.image_uri,
+                        model_data_uri=s.model_data_uri)
+
+    def decider(self) -> DeciderClient:
+        return DeciderClient(self.settings.endpoint_name, self.runtime)
+
+    def call_claude(self, system: str, message: str) -> str:
+        if self.claude is None:
+            from decision_service.rewrite import make_claude_caller
+
+            self.claude = make_claude_caller(self.settings.bedrock_model_id, self.settings.region)
+        return self.claude(system, message)
+
+
+@lru_cache(maxsize=1)
+def default_deps() -> Deps:
+    import boto3
+    from botocore.config import Config
+
+    settings = Settings.from_env()
+    region = settings.region
+    return Deps(
+        settings=settings,
+        s3=boto3.client("s3", region_name=region),
+        sagemaker=boto3.client("sagemaker", region_name=region),
+        ssm=boto3.client("ssm", region_name=region),
+        runtime=boto3.client("sagemaker-runtime", region_name=region,
+                             config=Config(read_timeout=20, retries={"max_attempts": 1})),
+        sfn=boto3.client("stepfunctions", region_name=region),
+    )
