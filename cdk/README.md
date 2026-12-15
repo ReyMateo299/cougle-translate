@@ -12,9 +12,9 @@ Two stacks ([design](../docs/superpowers/specs/2026-12-14-decision-service-desig
 ```bash
 export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
 : "${AWS_PROFILE:?}"
-aws sts get-caller-identity --query Account --output text   # must equal the team account id
-export TEAM_ACCOUNT_ID=<team account id>                     # decider-down.sh checks it
-cd cdk && npm ci                                              # optional guard: add -c team_account_id=<id> to cdk commands
+export TEAM_ACCOUNT_ID=<team account id>                     # required: the CDK app refuses to run without it
+aws sts get-caller-identity --query Account --output text   # must equal $TEAM_ACCOUNT_ID
+cd cdk && npm ci
 npx cdk deploy cougle-translate-dev-decision-service          # cheap; stays up between sessions
 npx cdk deploy cougle-translate-dev-decider-endpoint          # starts the $1/hour meter (10 to 15 minutes)
 python ../scripts/decision_smoke.py --api <ApiUrl>   # ApiUrl: output of the service stack
@@ -22,10 +22,12 @@ npx cdk destroy cougle-translate-dev-decider-endpoint         # right after the 
 bash ../scripts/decider-down.sh                                # confirms nothing is left
 ```
 
-The account printed by `sts` must equal the team account id; set it as `TEAM_ACCOUNT_ID` and
-optionally pass `-c team_account_id=<id>` so the app refuses any other account. The app, smoke
-script and `decider-down.sh` all refuse the `default` profile, which on team machines may be a
-personal or work account.
+The CDK app requires a team account pin: `export TEAM_ACCOUNT_ID=<team account id>` (or pass
+`-c team_account_id=<id>` to every cdk command). It refuses to run when the pin is missing or does
+not match the account of `AWS_PROFILE`, and it always refuses accounts that are not allowed for
+this project. The smoke script and `decider-down.sh` warn when `TEAM_ACCOUNT_ID` is unset and exit
+non-zero on a mismatch. All three refuse the `default` profile, which on team machines may be a
+personal or work account. Only offline synth (below) skips the pin.
 
 Offline synth (no AWS calls, placeholder account only):
 

@@ -52,7 +52,14 @@ def main() -> int:
     if os.environ.get("AWS_PROFILE", "default") == "default":
         sys.exit("export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 first (never the default profile)")
     api = args.api.rstrip("/")
-    print("Caller account:", boto3.client("sts").get_caller_identity()["Account"])
+    account = boto3.client("sts").get_caller_identity()["Account"]
+    print("Caller account:", account)
+    team = os.environ.get("TEAM_ACCOUNT_ID", "")
+    if not team:
+        print("WARNING: TEAM_ACCOUNT_ID is not set, so the account above is not checked. "
+              "export TEAM_ACCOUNT_ID=<team account id> to check it.", file=sys.stderr)
+    elif team != account:
+        sys.exit(f"Account {account} does not match TEAM_ACCOUNT_ID {team}. Wrong profile?")
 
     failed = False
 

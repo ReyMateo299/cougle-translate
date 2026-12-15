@@ -8,7 +8,10 @@ if [[ "$AWS_PROFILE" == "default" ]]; then
 fi
 account=$(aws sts get-caller-identity --query Account --output text)
 echo "Account: $account"
-if [[ -n "${TEAM_ACCOUNT_ID:-}" && "$TEAM_ACCOUNT_ID" != "$account" ]]; then
+if [[ -z "${TEAM_ACCOUNT_ID:-}" ]]; then
+  echo "WARNING: TEAM_ACCOUNT_ID is not set, so the account above is not checked." >&2
+  echo "         export TEAM_ACCOUNT_ID=<team account id> to check it." >&2
+elif [[ "$TEAM_ACCOUNT_ID" != "$account" ]]; then
   echo "Account $account does not match TEAM_ACCOUNT_ID $TEAM_ACCOUNT_ID. Wrong profile?" >&2
   exit 2
 fi

@@ -10,15 +10,22 @@ const ctx = (key: string) => app.node.tryGetContext(key);
 const account = process.env.CDK_DEFAULT_ACCOUNT;
 const profile = process.env.AWS_PROFILE;
 const offlineSynth = process.env.CDK_OFFLINE_SYNTH === "1" && account === "111122223333";
+const DISALLOWED_ACCOUNTS = ["573693339848"];
+if (account && DISALLOWED_ACCOUNTS.includes(account)) {
+  throw new Error(`Account ${account}: this account is not allowed for this project. Switch AWS_PROFILE to the team profile.`);
+}
 if (!offlineSynth && (!profile || profile === "default")) {
   throw new Error("export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 first (never the default profile)");
 }
-const teamAccountId = ctx("team_account_id");
-if (!offlineSynth && teamAccountId && account !== teamAccountId) {
-  throw new Error(`Account ${account} is not the team account ${teamAccountId}`);
+if (!account) throw new Error("No AWS account: export AWS_PROFILE=<team profile> first");
+const teamAccount = String(ctx("team_account_id") || process.env.TEAM_ACCOUNT_ID || "");
+if (!offlineSynth && !teamAccount) {
+  throw new Error("No team account pin: export TEAM_ACCOUNT_ID=<team account id> or pass -c team_account_id=<team account id>");
+}
+if (!offlineSynth && account !== teamAccount) {
+  throw new Error(`Account ${account} is not the team account ${teamAccount}. Wrong AWS_PROFILE?`);
 }
 const region = process.env.CDK_DEFAULT_REGION ?? "us-east-1";
-if (!account) throw new Error("No AWS account: export AWS_PROFILE=<team profile> first");
 if (region !== "us-east-1") throw new Error(`Region must be us-east-1, not ${region}`);
 
 const env = { account, region };
