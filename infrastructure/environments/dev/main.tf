@@ -28,6 +28,13 @@ module "glue" {
   data_bucket_arn  = module.storage.bucket_arn
 }
 
+# Translation memory: reviewer-verified translations, exact matches reused (api/memory.py).
+module "vector_store" {
+  source      = "../../modules/vector_store"
+  project     = var.project
+  environment = var.environment
+}
+
 module "live_api" {
   source           = "../../modules/live_api"
   project          = var.project
@@ -36,6 +43,12 @@ module "live_api" {
   data_bucket_name = module.storage.bucket_name
   data_bucket_arn  = module.storage.bucket_arn
   judge_api_url    = var.judge_api_url
+
+  memory_enabled       = true
+  memory_vector_bucket = module.vector_store.vector_bucket_name
+  memory_index_name    = module.vector_store.index_name
+  memory_index_arn     = module.vector_store.index_arn
+  embed_dimensions     = module.vector_store.dimension
 }
 
 module "monitoring" {

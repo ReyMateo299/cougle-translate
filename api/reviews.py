@@ -72,6 +72,7 @@ def _from_ddb(attr: dict[str, Any]) -> Any:
 
 
 JSON_FIELDS = ("judge",)
+JSON_LIST_FIELDS = ("references",)  # lists of objects, each element stored as JSON text
 
 
 def _item_to_dict(item: dict[str, Any]) -> dict[str, Any]:
@@ -79,12 +80,18 @@ def _item_to_dict(item: dict[str, Any]) -> dict[str, Any]:
     for key in JSON_FIELDS:
         if isinstance(out.get(key), str):
             out[key] = json.loads(out[key])
+    for key in JSON_LIST_FIELDS:
+        if isinstance(out.get(key), list):
+            out[key] = [json.loads(v) if isinstance(v, str) else v for v in out[key]]
     return out
 
 
 # ---- review items ------------------------------------------------------------------------------
 def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[str],
-                    prompt_version: str, target_lang: str) -> dict[str, Any]:
+                    prompt_version: str, target_lang: str,
+                    references: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """`references` are similar past decisions from the translation memory, for the reviewer to
+    look at. They are reference only: never a translation, never reused automatically."""
     judge = sentence.get("judge")
     rules_flagged = not sentence["checks_passed"]
     judge_flagged = bool(judge and judge.get("flagged"))
@@ -102,6 +109,7 @@ def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[
         "prompt_version": prompt_version,
         "judge": judge,
         "context": context,
+        "references": list(references or []),
     }
 
 

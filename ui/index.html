@@ -41,6 +41,9 @@
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; vertical-align:top; padding:10px 8px; border-top:1px solid var(--line); }
   th { font-size:.8rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); border-top:0; }
+  .verified { background:#e6effa; color:var(--accent); }
+  .refbox { background:var(--bg); border:1px dashed var(--line); border-radius:8px; padding:10px 12px; margin:10px 0; }
+  .refbox .meta { margin:0 0 6px; }
   .reasons { font-size:.875rem; color:var(--review); margin:6px 0 0; padding-left:18px; }
   .error { color:var(--bad); font-weight:600; }
   pre { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:8px; margin:0; font:inherit; }
@@ -173,6 +176,13 @@ $("example").addEventListener("click", () => {
 
 const badge = (v) => `<span class="badge ${v === "pass" ? "pass" : "review"}">${v === "pass" ? "Pass" : "Needs review"}</span>`;
 
+function memoryText(s) {
+  const m = s.memory || {};
+  const when = m.decided_at ? new Date(m.decided_at).toLocaleDateString() : "";
+  return `<span class="badge verified" title="Exact match of a sentence a reviewer already decided; not machine-translated">Reviewer-verified</span>
+    <div class="meta">by ${esc(m.reviewer || "reviewer")}${when ? ` · ${esc(when)}` : ""}</div>`;
+}
+
 function judgeText(s) {
   if (!s.judge) return "rule checks only";
   const j = s.judge;
@@ -185,7 +195,7 @@ function renderTranslation(r) {
   const rows = r.sentences.map((s) => `<tr>
       <td>${esc(s.source)}</td>
       <td>${esc(s.translation)}</td>
-      <td>${badge(s.verdict)}<div class="meta">${judgeText(s)}</div></td>
+      <td>${s.origin === "memory" ? memoryText(s) : `${badge(s.verdict)}<div class="meta">${judgeText(s)}</div>`}</td>
       <td>${s.reasons.length ? `<ul class="reasons">${s.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</td>
     </tr>`).join("");
   const fallback = r.judge_status === "ok" ? "" :
@@ -196,7 +206,7 @@ function renderTranslation(r) {
     <div class="card">
       ${fallback}
       <div class="summary">${badge(r.verdict)}
-        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${queued}</span></div>
+        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${r.memory_hits ? ` · ${r.memory_hits} reviewer-verified sentence${r.memory_hits > 1 ? "s" : ""} reused` : ""}${queued}</span></div>
       <label>Translation</label>
       <pre>${esc(r.translation)}</pre>
     </div>
@@ -275,6 +285,18 @@ function judgeChips(item) {
     .map(([q, p]) => `<span class="tag" title="${esc(q)}">${esc(QUESTION[q] || q)} ${pct(p)}</span>`).join("");
 }
 
+// Similar past decisions from the translation memory: for the reviewer to look at, never used as the translation.
+function referencesHtml(item) {
+  const refs = item.references || [];
+  if (!refs.length) return "";
+  return `<div class="refbox"><label>Similar past decision (reference only)</label>
+    <p class="meta">Not the same sentence: check every dose, number, drug name and negation yourself.</p>
+    ${refs.map((r) => `<div style="margin-top:6px">
+      <div>${esc(r.source)}</div><div><em>${esc(r.translation)}</em></div>
+      <div class="meta">${r.similarity != null ? `similarity ${pct(r.similarity)} · ` : ""}by ${esc(r.reviewer || "reviewer")}${r.decided_at ? ` · ${esc(new Date(r.decided_at).toLocaleDateString())}` : ""}</div>
+    </div>`).join("")}</div>`;
+}
+
 function pendingCard(item) {
   const id = esc(item.review_id);
   return `<div class="card" id="r-${id}">
@@ -286,6 +308,7 @@ function pendingCard(item) {
     </div>
     <ul class="reasons">${(item.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     <div style="margin:8px 0">${judgeChips(item)}</div>
+    ${referencesHtml(item)}
     <details><summary>Whole note</summary><p class="context">${contextHtml(item)}</p></details>
     <label for="rev-${id}" style="margin-top:12px">Your translation (edit to revise)</label>
     <textarea class="small" id="rev-${id}" data-original="${esc(item.machine_translation)}">${esc(item.machine_translation)}</textarea>

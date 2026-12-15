@@ -12,7 +12,7 @@ audit records, and a HIPAA business associate agreement before any real patient 
 api/README.md, "Who can approve".
 
 This function runs as its own IAM role, separate from /translate's: only it can read the
-passcode, change review items and write labeled rows.
+passcode, change review items, write labeled rows and write to the translation memory.
 
 Settings (environment variables, set by Terraform):
   REVIEW_TABLE            DynamoDB table of review items
@@ -20,6 +20,12 @@ Settings (environment variables, set by Terraform):
   LABELED_BUCKET          bucket for labeled rows from decisions
   LABELED_PREFIX          prefix for them (default labeled/human/)
   METRICS_NAMESPACE       CloudWatch namespace
+  MEMORY_VECTOR_BUCKET, MEMORY_INDEX, EMBED_MODEL_ID, EMBED_DIMENSIONS
+                          translation memory (api/memory.py); unset = memory off
+
+After a decision the verified translation (approved: the machine translation; revised: the
+reviewer's) is added to the translation memory, so the next identical sentence can reuse it.
+A memory failure is logged and counted (MemoryErrors); the decision still succeeds.
 """
 
 from __future__ import annotations
@@ -33,6 +39,7 @@ from typing import Any, Callable
 
 from api import metrics
 from api.handler import parse_body, response
+from api.memory import TranslationMemory
 from api.reviews import AlreadyDecided, NotFound, ReviewError, ReviewStore, write_labeled_rows
 
 logger = logging.getLogger()
@@ -49,8 +56,9 @@ class NotConfigured(RuntimeError):
 
 class ReviewService:
     def __init__(self, env: dict[str, str], *, store: ReviewStore, ssm: Any = None, s3: Any = None,
-                 emit: Callable[[str], None] = print) -> None:
+                 emit: Callable[[str], None] = print, memory: TranslationMemory | None = None) -> None:
         self.env = env
+        self.memory = memory
         self.store = store
         self.ssm = ssm
         self.s3 = s3
@@ -88,8 +96,21 @@ class ReviewService:
             note=str(body.get("note", "")),
         )
         item["labeled_key"] = self._write_labeled(item)
-        self._emit_metrics(item)
+        memory_status = self._remember(item)
+        item["memory_saved"] = memory_status == "saved"
+        self._emit_metrics(item, memory_status)
         return item
+
+    def _remember(self, item: dict[str, Any]) -> str:
+        """Add the verified translation to the translation memory. Never fails the decision."""
+        if self.memory is None:
+            return "off"
+        try:
+            self.memory.remember(item)
+            return "saved"
+        except Exception:
+            logger.exception("Could not add review %s to the translation memory", item["review_id"])
+            return "error"
 
     def _write_labeled(self, item: dict[str, Any]) -> str | None:
         bucket = self.env.get("LABELED_BUCKET")
@@ -101,7 +122,7 @@ class ReviewService:
             logger.exception("Could not write labeled rows for review %s", item["review_id"])
             return None
 
-    def _emit_metrics(self, item: dict[str, Any]) -> None:
+    def _emit_metrics(self, item: dict[str, Any], memory_status: str = "off") -> None:
         approved = item["status"] == "approved"
         judge_flagged = item["flag_source"] in ("judge", "both")
         rules_flagged = item["flag_source"] in ("rules", "both")
@@ -113,6 +134,8 @@ class ReviewService:
             "JudgeConfirmed": (int(not approved and judge_flagged), "Count"),
             "RuleFalseAlarms": (int(approved and rules_flagged), "Count"),
             "RuleConfirmed": (int(not approved and rules_flagged), "Count"),
+            "MemoryWrites": (int(memory_status == "saved"), "Count"),
+            "MemoryErrors": (int(memory_status == "error"), "Count"),
         }
         metrics.emit(m, item["prompt_version"], out=self.emit,
                      namespace=self.env.get("METRICS_NAMESPACE", metrics.NAMESPACE),
@@ -129,7 +152,8 @@ def _default_service() -> ReviewService:
 
         env = dict(os.environ)
         _service = ReviewService(env, store=ReviewStore(env["REVIEW_TABLE"], boto3.client("dynamodb")),
-                                 ssm=boto3.client("ssm"), s3=boto3.client("s3"))
+                                 ssm=boto3.client("ssm"), s3=boto3.client("s3"),
+                                 memory=TranslationMemory.from_env(env))  # None (off) unless MEMORY_* are set
     return _service
 
 
