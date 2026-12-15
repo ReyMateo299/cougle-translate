@@ -1,0 +1,71 @@
+import json
+import random
+
+from evaluation.labeled.build_labeled_set import (
+    drug_names, jaccard, make_examples, parse_claude_examples, split_for,
+)
+from evaluation.labeled.inject import change_number, drop_clause, drop_negation, swap_drug
+
+RNG = random.Random(1)
+
+
+def test_change_number():
+    assert change_number("Tome 5 mg cada 8 horas.", random.Random(0)) in {"Tome 50 mg cada 8 horas.", "Tome 5 mg cada 80 horas."}
+    assert change_number("Tome 2,5 mg.", RNG) == "Tome 25 mg."
+    assert change_number("Tome 500 mg.", RNG) == "Tome 50 mg."
+    assert change_number("Descanse.", RNG) is None
+
+
+def test_drop_negation_or_swap_action():
+    assert drop_negation("No conduzca de noche.", RNG) == "Conduzca de noche."
+    assert drop_negation("Tome la pastilla antes de comer.", RNG) == "Tome la pastilla después de comer."
+    assert drop_negation("Descanse.", RNG) is None
+
+
+def test_swap_drug():
+    out = swap_drug("Tome Xgeva cada mes.", RNG, ["Xgeva", "Ultracet", "Anuva"])
+    assert out in {"Tome Ultracet cada mes.", "Tome Anuva cada mes."}
+    assert swap_drug("Descanse.", RNG, ["Xgeva"]) is None
+
+
+def test_drop_clause():
+    assert drop_clause("Descanse dos días, y llame a su médico.", RNG) == "Descanse dos días."
+    assert drop_clause("Descanse.", RNG) is None
+
+
+def test_split_is_deterministic_and_groups_by_source():
+    assert split_for("Take 5 mg.", 0.3) == split_for("take 5 MG. ", 0.3)
+    assert {split_for(f"sentence {i}", 0.3) for i in range(50)} == {"dev", "test"}
+
+
+def test_jaccard_and_drug_names():
+    assert jaccard("do not drive", "Do not drive.") == 1.0
+    assert jaccard("a b", "c d") == 0.0
+    rows = ["Anuva 50 tablet should be taken once.", "Xgeva injection 120 mg should be taken.", "Rest well."]
+    assert set(drug_names(rows)) >= {"Anuva", "Xgeva"}
+
+
+def test_make_examples_labels_and_keeps_copies_in_one_split():
+    pairs = [{"origin": "notes", "source": "Do not take 5 mg of Anuva, and rest.",
+              "translation": "No tome 5 mg de Anuva, y descanse.", "split": None}]
+    rows = make_examples(pairs, ["Anuva", "Xgeva"], random.Random(0), 0.3)
+    kinds = {r["error_type"] for r in rows}
+    assert kinds == {None, "dose_number", "negation_action", "drug_name", "omission"}
+    assert len({r["split"] for r in rows}) == 1
+    assert all(r["injected_by"] == ("rule" if r["has_error"] else None) for r in rows)
+    forced = make_examples([{**pairs[0], "split": "test"}], ["Anuva", "Xgeva"], random.Random(0), 0.3)
+    assert {r["split"] for r in forced} == {"test"}
+
+
+def test_parse_claude_examples_validates():
+    originals = {"x-1": {"source": "Take it after meals.", "translation": "Tómelo después de comer.", "split": "dev",
+                         "origin": "notes"}}
+    text = json.dumps({"examples": [
+        {"id": "x-1", "error_type": "negation_action", "translation": "Tómelo antes de comer."},
+        {"id": "x-1", "error_type": "dose_number", "translation": "Tómelo después de comer."},
+        {"id": "nope", "error_type": "omission", "translation": "x"},
+        {"id": "x-1", "error_type": "weird", "translation": "y"},
+    ]})
+    rows = parse_claude_examples(text, originals)
+    assert len(rows) == 1
+    assert rows[0]["injected_by"] == "claude" and rows[0]["split"] == "dev" and rows[0]["has_error"] is True

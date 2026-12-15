@@ -1,0 +1,219 @@
+"""Build labeled examples for scoring decision-model prompt versions.
+
+Sources (team data, no patient data):
+  data/clean/patient_prescription_notes_20.csv   20 made-up notes, split into sentences
+  data/clean/Prescription Dataset.csv            English prescription descriptions (sampled)
+  data/clean/english.txt + spanish.txt           EMEA pairs with human Spanish (sampled, test near-duplicates removed)
+  data/test/patient_instructions_100.tsv         held-out pairs: test split only
+
+Sentences without Spanish are translated with Amazon Translate. Each correct pair gets rule-injected
+broken copies (inject.py) and, optionally, subtler copies from Claude on Bedrock. Every copy of a
+sentence lands in the same split. Output: <out>/dev.jsonl and <out>/test.jsonl, optionally uploaded
+to s3://<bucket>/labeled/. Do not commit the output (team rule: no data in git).
+
+    python -m evaluation.labeled.build_labeled_set --review 10
+    python -m evaluation.labeled.build_labeled_set --bucket <service bucket>
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import random
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+from api.text import split_sentences
+from evaluation.labeled.inject import INJECTORS
+
+REPO = Path(__file__).resolve().parents[2]
+ERROR_TYPES = set(INJECTORS)
+_WORD = re.compile(r"[a-záéíóúñü0-9]+", re.IGNORECASE)
+_EN_NEGATION = re.compile(r"\b(?:not|no|never|don't|do not|avoid|without|stop)\b", re.IGNORECASE)
+_DRUG = re.compile(r"\b([A-Z][A-Za-z0-9+\-]{2,}(?:\s[A-Z][A-Za-z+\-]*)?)(?:\s+\(?\d+\)?)?\s+"
+                   r"(?:tablet|tablets|capsule|capsules|injection|syrup|drops|cream|suspension)\b")
+BASE_DRUGS = ["clonazepam", "warfarina", "metformina", "insulina", "amoxicilina", "ibuprofeno", "paracetamol",
+              "prednisona", "lisinopril", "atorvastatina", "omeprazol", "furosemida", "ciprofloxacino",
+              "dexametasona"]
+
+
+def _norm(text: str) -> str:
+    return " ".join(_WORD.findall(text.lower()))
+
+
+def jaccard(a: str, b: str) -> float:
+    sa, sb = set(_WORD.findall(a.lower())), set(_WORD.findall(b.lower()))
+    return len(sa & sb) / len(sa | sb) if sa | sb else 0.0
+
+
+def split_for(source: str, test_fraction: float) -> str:
+    h = int(hashlib.sha256(_norm(source).encode("utf-8")).hexdigest()[:8], 16) / 0xFFFFFFFF
+    return "test" if h < test_fraction else "dev"
+
+
+def drug_names(rows: list[str]) -> list[str]:
+    names = {m.group(1).strip() for row in rows for m in _DRUG.finditer(row)}
+    return sorted(names | set(BASE_DRUGS))
+
+
+def make_examples(pairs: list[dict[str, Any]], drugs: list[str], rng: random.Random,
+                  test_fraction: float) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for i, pair in enumerate(pairs):
+        split = pair.get("split") or split_for(pair["source"], test_fraction)
+        base = {"source": pair["source"], "target_lang": "es", "split": split, "origin": pair["origin"]}
+        stem = f"{pair['origin']}-{i:04d}"
+        rows.append({"id": f"{stem}-ok", **base, "translation": pair["translation"], "has_error": False,
+                     "error_type": None, "injected_by": None})
+        for error_type, inject in INJECTORS.items():
+            broken = inject(pair["translation"], rng, drugs) if error_type == "drug_name" else inject(pair["translation"], rng)
+            if broken and broken != pair["translation"]:
+                rows.append({"id": f"{stem}-{error_type}", **base, "translation": broken, "has_error": True,
+                             "error_type": error_type, "injected_by": "rule"})
+    return rows
+
+
+CLAUDE_SYSTEM = """You create test cases for a system that checks English-to-Spanish translations of hospital
+discharge instructions. For each item, rewrite the correct Spanish translation so it contains one subtle but
+clinically significant error of the requested kind, as a careless translator might: for example a changed
+frequency or timing, before/after meals swapped, a changed route, a weakened warning, a dropped condition.
+Change only what the error needs. Reply with one JSON object and nothing else:
+{"examples": [{"id": "<id>", "error_type": "<kind>", "translation": "<broken Spanish>"}]}"""
+
+
+def parse_claude_examples(text: str, originals: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return []
+    try:
+        items = json.loads(text[start:end + 1]).get("examples", [])
+    except (json.JSONDecodeError, AttributeError):
+        return []
+    rows = []
+    for item in items if isinstance(items, list) else []:
+        original = originals.get(item.get("id")) if isinstance(item, dict) else None
+        broken = item.get("translation") if original else None
+        if not original or item.get("error_type") not in ERROR_TYPES or not isinstance(broken, str) \
+                or not broken.strip() or broken.strip() == original["translation"].strip():
+            continue
+        rows.append({"id": f"{item['id']}-claude-{item['error_type']}", "source": original["source"],
+                     "translation": broken.strip(), "target_lang": "es", "has_error": True,
+                     "error_type": item["error_type"], "injected_by": "claude", "split": original["split"],
+                     "origin": original["origin"]})
+    return rows
+
+
+def claude_examples(call, rows: list[dict[str, Any]], count: int, rng: random.Random) -> list[dict[str, Any]]:
+    correct = [r for r in rows if not r["has_error"]]
+    chosen = rng.sample(correct, min(count, len(correct)))
+    out: list[dict[str, Any]] = []
+    for start in range(0, len(chosen), 20):
+        batch = chosen[start:start + 20]
+        originals = {r["id"]: r for r in batch}
+        items = [{"id": r["id"], "error_type": rng.choice(sorted(ERROR_TYPES)), "source": r["source"],
+                  "translation": r["translation"]} for r in batch]
+        out.extend(parse_claude_examples(call(CLAUDE_SYSTEM, json.dumps({"items": items}, ensure_ascii=False)),
+                                         originals))
+    return out
+
+
+# ---- sources ------------------------------------------------------------------------------
+def read_notes(path: Path) -> list[str]:
+    with path.open(encoding="utf-8") as f:
+        return [s for row in csv.DictReader(f) for s in split_sentences(row["prescription_note"])]
+
+
+def read_prescriptions(path: Path) -> list[str]:
+    with path.open(encoding="utf-8-sig") as f:
+        return [s for row in csv.DictReader(f) for s in split_sentences(row["description_english"])]
+
+
+def read_test_pairs(path: Path) -> list[tuple[str, str]]:
+    with path.open(encoding="utf-8") as f:
+        return [(row["en"], row["es"]) for row in csv.DictReader(f, delimiter="\t")]
+
+
+def read_emea(clean_dir: Path, test_en: list[str], limit: int, rng: random.Random) -> list[tuple[str, str]]:
+    english = (clean_dir / "english.txt").read_text(encoding="utf-8").splitlines()
+    spanish = (clean_dir / "spanish.txt").read_text(encoding="utf-8").splitlines()
+    picked: list[tuple[str, str]] = []
+    for i in rng.sample(range(len(english)), min(len(english), limit * 20)):
+        en, es = english[i], spanish[i]
+        words = len(en.split())
+        if not 6 <= words <= 40 or not (re.search(r"\d", en) or _EN_NEGATION.search(en)):
+            continue
+        if any(jaccard(en, t) >= 0.8 for t in test_en):
+            continue
+        picked.append((en, es))
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out-dir", default=str(REPO / "evaluation" / "labeled" / "out"))
+    ap.add_argument("--emea", type=int, default=200, help="EMEA pairs to sample")
+    ap.add_argument("--prescriptions", type=int, default=150, help="prescription sentences to sample")
+    ap.add_argument("--test-fraction", type=float, default=0.3)
+    ap.add_argument("--seed", type=int, default=479)
+    ap.add_argument("--claude", type=int, default=40, help="subtle errors from Claude (0 to skip)")
+    ap.add_argument("--bedrock-model", default="anthropic.claude-opus-5-5")
+    ap.add_argument("--region", default="us-east-1")
+    ap.add_argument("--no-translate", action="store_true", help="skip sources that need Amazon Translate")
+    ap.add_argument("--bucket", help="upload dev.jsonl and test.jsonl to s3://<bucket>/labeled/")
+    ap.add_argument("--review", type=int, default=0, help="print this many random examples")
+    args = ap.parse_args(argv)
+    rng = random.Random(args.seed)
+
+    test_pairs = read_test_pairs(REPO / "data" / "test" / "patient_instructions_100.tsv")
+    prescriptions = read_prescriptions(REPO / "data" / "clean" / "Prescription Dataset.csv")
+    drugs = drug_names(prescriptions)
+    pairs: list[dict[str, Any]] = [{"origin": "test100", "source": en, "translation": es, "split": "test"}
+                                   for en, es in test_pairs]
+    pairs += [{"origin": "emea", "source": en, "translation": es, "split": None}
+              for en, es in read_emea(REPO / "data" / "clean", [en for en, _ in test_pairs], args.emea, rng)]
+
+    if not args.no_translate:
+        from models.translation.client import TranslationClient
+
+        translator = TranslationClient(args.region)
+        notes = read_notes(REPO / "data" / "clean" / "patient_prescription_notes_20.csv")
+        unique_rx = sorted(set(prescriptions))
+        rx = rng.sample(unique_rx, min(args.prescriptions, len(unique_rx)))
+        for origin, en in [("notes", s) for s in notes] + [("rx", s) for s in rx]:
+            pairs.append({"origin": origin, "source": en, "split": None,
+                          "translation": translator.translate(en, "en", "es").translated_text})
+
+    rows = make_examples(pairs, drugs, rng, args.test_fraction)
+    if args.claude:
+        from decision_service.rewrite import make_claude_caller
+
+        rows += claude_examples(make_claude_caller(args.bedrock_model, args.region), rows, args.claude, rng)
+
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    counts = {}
+    for split in ("dev", "test"):
+        part = [r for r in rows if r["split"] == split]
+        counts[split] = len(part)
+        (out / f"{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in part),
+                                            encoding="utf-8")
+        if args.bucket:
+            import boto3
+
+            boto3.client("s3", region_name=args.region).upload_file(str(out / f"{split}.jsonl"), args.bucket,
+                                                                     f"labeled/{split}.jsonl")
+    print(json.dumps({"counts": counts, "by_type": {t: sum(r["error_type"] == t for r in rows)
+                                                    for t in [*sorted(ERROR_TYPES), None]}}, default=str))
+    for r in rng.sample(rows, min(args.review, len(rows))):
+        print(json.dumps(r, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

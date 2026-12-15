@@ -23,3 +23,6 @@ data/clean/
 *.safetensors
 *.bin
 *.pt
+
+# Labeled examples (built by evaluation/labeled/build_labeled_set.py; they live in S3)
+evaluation/labeled/out/
