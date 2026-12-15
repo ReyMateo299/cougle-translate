@@ -80,3 +80,10 @@ def test_list_describe_promote_and_next_version():
         reg.promote("v9")
     with pytest.raises(UnknownVersion):
         reg.describe("v9")
+
+
+def test_next_version_skips_orphaned_prompt_files():
+    reg, *_ = _registry()
+    reg.register(_prompt("v2"), status="Approved")
+    reg.put_prompt(_prompt("v3"))  # prompt written but model package creation failed
+    assert reg.next_version() == "v4"

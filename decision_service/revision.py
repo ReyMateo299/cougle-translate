@@ -141,9 +141,12 @@ def rewrite(event: dict[str, Any], context: Any = None, deps: Deps | None = None
                             false_alarms(examples, probs, limits))
     try:
         candidate, reasoning = parse_response(d.call_claude(SYSTEM_PROMPT, message), best, state["live_version"])
-    except (PromptError, RuntimeError) as exc:
+    except Exception as exc:  # noqa: BLE001
+        # Deliberately broad: throttling, outages, a missing SDK or bad output from Claude/Bedrock
+        # are one failed attempt, not a failed run (the SDK's APIError is not a RuntimeError).
         state["candidate"] = None
-        state["rewrite_errors"] = [*state.get("rewrite_errors", []), f"{name}: {exc}"[:500]]
+        state["rewrite_errors"] = [*state.get("rewrite_errors", []),
+                                   f"{name}: {type(exc).__name__}: {exc}"[:500]]
         return state
     key = _cand_key(state["run_id"], name)
     put_json(d.s3, d.settings.bucket, key, candidate)

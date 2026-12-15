@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from decision_service.prompts import PromptError, validate_prompt
-from decision_service.store import get_json, put_json
+from decision_service.store import exists, get_json, put_json
 
 _NUMBERED = re.compile(r"^v(\d+)$")
 
@@ -143,4 +143,8 @@ class Registry:
     def next_version(self) -> str:
         numbers = [int(m.group(1)) for p in self._packages()
                    if (m := _NUMBERED.match((p.get("CustomerMetadataProperties") or {}).get("prompt_version", "")))]
-        return f"v{max(numbers, default=0) + 1}"
+        n = max(numbers, default=0) + 1
+        # A failed registration can leave prompts/<v>.json behind without a model package: skip it.
+        while exists(self.s3, self.bucket, self.prompt_key(f"v{n}")):
+            n += 1
+        return f"v{n}"

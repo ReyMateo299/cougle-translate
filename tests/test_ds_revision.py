@@ -20,8 +20,9 @@ def _probs_for(error_p):
     return probs
 
 
-def _deps(error_p=0.9, claude=None, sfn=None):
-    deps = make_deps(runtime=FakeRuntime(decider_answer(_probs_for(error_p))), claude=claude, sfn=sfn or FakeSFN())
+def _deps(error_p=0.9, claude=None, sfn=None, runtime=None):
+    deps = make_deps(runtime=runtime or FakeRuntime(decider_answer(_probs_for(error_p))), claude=claude,
+                     sfn=sfn or FakeSFN())
     seed_v2(deps)
     for split in ("dev", "test"):
         write_jsonl(deps.s3, deps.settings.bucket, f"labeled/{split}.jsonl", [e for e in EXAMPLES if e["split"] == split])
@@ -91,6 +92,42 @@ def test_invalid_claude_output_is_recorded_not_fatal():
     state = _run_until_decision(deps)
     assert len(state["rewrite_errors"]) == deps.settings.max_attempts
     assert state["decision"] == "no improvement"
+
+
+def test_claude_api_failure_is_a_failed_attempt_not_a_failed_run():
+    class FakeAPIError(Exception):
+        pass
+
+    def claude(system, message):
+        raise FakeAPIError("throttled")
+
+    deps = _deps(error_p=0.05, claude=claude)
+    state = _run_until_decision(deps)
+    assert state["decision"] == "no improvement"
+    assert len(state["rewrite_errors"]) == deps.settings.max_attempts
+    assert all("FakeAPIError" in e for e in state["rewrite_errors"])
+
+
+def test_claude_rewrite_that_scores_better_is_registered():
+    def answer(body):
+        marked = "MARKER" in body["questions"]["critical"]["instructions"]
+        probs = _probs_for(0.9 if marked else 0.05)(body["state"])
+        return decider_answer(lambda s: probs)(body)
+
+    def claude(system, message):
+        prompt = deps.registry().get_prompt("v2")
+        prompt["questions"]["critical"]["instructions"] += " MARKER"
+        return json.dumps({"reasoning": "Sharper wording.", "prompt": prompt})
+
+    deps = _deps(claude=claude, runtime=FakeRuntime(answer))
+    state = _run_until_decision(deps)
+    assert state["decision"] == "registered" and state["registered_version"] == "v3"
+    assert state["best"]["name"] == "cand-1"
+    v3 = deps.registry().describe("v3")
+    assert "MARKER" in v3["prompt"]["questions"]["critical"]["instructions"]
+    assert v3["created_by"] == "auto-revision" and v3["prompt"]["created_by"] == "auto-revision"
+    assert v3["status"] == "PendingManualApproval"
+    assert deps.registry().live_version() == "v2"
 
 
 def test_skips_when_endpoint_down_or_another_run_or_cooldown():
