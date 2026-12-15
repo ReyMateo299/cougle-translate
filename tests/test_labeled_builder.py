@@ -2,7 +2,7 @@ import json
 import random
 
 from evaluation.labeled.build_labeled_set import (
-    drug_names, jaccard, make_examples, parse_claude_examples, split_for,
+    dedupe_against, drug_names, jaccard, make_examples, parse_claude_examples, split_for,
 )
 from evaluation.labeled.inject import change_number, drop_clause, drop_negation, swap_drug
 
@@ -29,7 +29,7 @@ def test_swap_drug():
 
 
 def test_drop_clause():
-    assert drop_clause("Descanse dos días, y llame a su médico.", RNG) == "Descanse dos días."
+    assert drop_clause("Descanse dos días, y llame al médico.", RNG) == "Descanse dos días."
     assert drop_clause("Descanse.", RNG) is None
 
 
@@ -69,3 +69,42 @@ def test_parse_claude_examples_validates():
     rows = parse_claude_examples(text, originals)
     assert len(rows) == 1
     assert rows[0]["injected_by"] == "claude" and rows[0]["split"] == "dev" and rows[0]["has_error"] is True
+
+
+def test_swap_drug_is_case_sensitive_for_extracted_names():
+    assert swap_drug("del que le han dicho", random.Random(0), ["Dicho", "Xgeva"]) is None
+    assert swap_drug("Tome Warfarina o WARFARINA", random.Random(0), ["warfarina", "insulina"]) is not None
+
+
+def test_drug_names_strips_trailing_english_words_and_spanish_collisions():
+    names = drug_names(["Nemocade Take 1 tablet daily", "Dicho 5 tablet"])
+    assert "Nemocade Take" not in names and "Nemocade" in names
+    assert "Dicho" not in names
+
+
+def test_drop_negation_ignores_non_instruction_negations():
+    for text in ["Puede tomarse con o sin comida.", "No obstante, descanse.", "estudios no-clínicos"]:
+        assert drop_negation(text, random.Random(0)) is None
+    out = drop_negation("Sin embargo, tome la dosis.", random.Random(0))
+    assert out is None or not out.startswith("Embargo")
+
+
+def test_change_number_skips_non_doses():
+    for text in ["(ver sección 4.4)", "en 1999", "el CYP P450", "Ver apartado 5", "aditivo E171 aquí"]:
+        assert change_number(text, random.Random(0)) is None
+    out = change_number("Tome 5 mg cada 8 horas.", random.Random(0))
+    assert out in {"Tome 50 mg cada 8 horas.", "Tome 5 mg cada 80 horas."}
+    assert change_number("Vea la sección 4.4. Tome 2 comprimidos.", random.Random(0)) == \
+        "Vea la sección 4.4. Tome 20 comprimidos."
+
+
+def test_drop_clause_rejects_tiny_or_dangling_fragments():
+    assert drop_clause("Tome ahora, y luego continúe con la dosis habitual durante varias semanas más.", RNG) is None
+    assert drop_clause("Tome la dosis o, y luego descanse en casa hoy.", RNG) is None
+
+
+def test_dedupe_against_forces_near_duplicates_into_test():
+    pairs = [{"origin": "emea", "source": "Do not take more than 5 mg daily.", "translation": "x", "split": None},
+             {"origin": "emea", "source": "Rest well at home.", "translation": "y", "split": None}]
+    out = dedupe_against(pairs, ["Do not take more than 5 mg daily"])
+    assert [p["split"] for p in out] == ["test", None]

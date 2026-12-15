@@ -18,8 +18,26 @@ def _match_case(original: str, replacement: str) -> str:
     return replacement[:1].upper() + replacement[1:] if original[:1].isupper() else replacement
 
 
+_DOSE_UNIT = re.compile(
+    r"^(?:\s*%|\s+(?:[\wáéíóúñ/]+\s+)?(?:mg|g|ml|mcg|µg|ui|unidades?|comprimidos?|tabletas?|cápsulas?|gotas?|"
+    r"horas?|días?|semanas?|vez|veces)(?![\wáéíóúñ]))", re.IGNORECASE)
+_SECTION_BEFORE = re.compile(r"(?:sección|apartado)\s*$", re.IGNORECASE)
+
+
+def _is_dose(es: str, m: re.Match[str]) -> bool:
+    token = m.group(0)
+    before, after = es[:m.start()], es[m.end():]
+    if _SECTION_BEFORE.search(before):
+        return False
+    if re.fullmatch(r"(?:19|20)\d\d", token):
+        return False
+    if (before[-1:].isalpha() or after[:1].isalpha() or before[-1:] in {".", ","} and before[-2:-1].isdigit()):
+        return False
+    return bool(_DOSE_UNIT.match(after))
+
+
 def change_number(es: str, rng: random.Random) -> str | None:
-    matches = list(_NUMBER.finditer(es))
+    matches = [m for m in _NUMBER.finditer(es) if _is_dose(es, m)]
     if not matches:
         return None
     m = rng.choice(matches)
@@ -34,8 +52,18 @@ def change_number(es: str, rng: random.Random) -> str | None:
     return es[:m.start()] + new + es[m.end():]
 
 
+_NOT_NEGATION = re.compile(r"\b(?:sin\s+embargo|no\s+obstante|con\s+o\s+sin)\b", re.IGNORECASE)
+
+
+def _instruction_negations(es: str) -> list[re.Match[str]]:
+    masked = [m.span() for m in _NOT_NEGATION.finditer(es)]
+    return [m for m in _NEGATION.finditer(es)
+            if not any(a <= m.start() < b for a, b in masked)
+            and not es[m.start():].lower().startswith(("no-", "sin-"))]
+
+
 def drop_negation(es: str, rng: random.Random) -> str | None:
-    matches = list(_NEGATION.finditer(es))
+    matches = _instruction_negations(es)
     if matches:
         m = rng.choice(matches)
         out = es[:m.start()] + es[m.end():]
@@ -50,15 +78,20 @@ def drop_negation(es: str, rng: random.Random) -> str | None:
     return None
 
 
+def _name_re(name: str) -> re.Pattern[str]:
+    flags = re.IGNORECASE if name == name.lower() else 0
+    return re.compile(rf"\b{re.escape(name)}\b", flags)
+
+
 def swap_drug(es: str, rng: random.Random, drugs: list[str]) -> str | None:
-    present = [d for d in drugs if re.search(rf"\b{re.escape(d)}\b", es, re.IGNORECASE)]
+    present = [d for d in drugs if _name_re(d).search(es)]
     if not present:
         return None
     drug = rng.choice(present)
     others = [d for d in drugs if d.lower() != drug.lower()]
     if not others:
         return None
-    return re.sub(rf"\b{re.escape(drug)}\b", rng.choice(others), es, count=1, flags=re.IGNORECASE)
+    return _name_re(drug).sub(rng.choice(others), es, count=1)
 
 
 def drop_clause(es: str, rng: random.Random) -> str | None:
@@ -68,8 +101,11 @@ def drop_clause(es: str, rng: random.Random) -> str | None:
         if len(parts) >= 2:
             kept = re.split(pattern, body, maxsplit=len(parts) - 2)[0] if len(parts) > 2 else parts[0]
             kept = kept.rstrip(" ,;")
-            if kept and kept != body:
-                return kept + "."
+            if not kept or kept == body:
+                continue
+            if len(kept.split()) < 0.4 * len(body.split()) or kept.split()[-1].lower() in {"y", "o", "e", "u"}:
+                continue
+            return kept + "."
     return None
 
 

@@ -55,9 +55,29 @@ def split_for(source: str, test_fraction: float) -> str:
     return "test" if h < test_fraction else "dev"
 
 
+_TRAILING_STOP = {"take", "tablet", "capsule", "once", "daily", "twice", "after", "before", "with", "and", "of",
+                  "for"}
+_SPANISH_STOP = {"dicho", "para", "como", "todo", "cada", "sobre", "entre", "durante", "mientras", "puede"}
+
+
+def _clean_name(name: str) -> str:
+    words = name.split()
+    while len(words) > 1 and words[-1].lower() in _TRAILING_STOP:
+        words.pop()
+    return " ".join(words)
+
+
 def drug_names(rows: list[str]) -> list[str]:
-    names = {m.group(1).strip() for row in rows for m in _DRUG.finditer(row)}
+    names = {_clean_name(m.group(1).strip()) for row in rows for m in _DRUG.finditer(row)}
+    names = {n for n in names if n.lower() not in _SPANISH_STOP}
     return sorted(names | set(BASE_DRUGS))
+
+
+def dedupe_against(pairs: list[dict[str, Any]], test_sources: list[str]) -> list[dict[str, Any]]:
+    """Force unsplit pairs that near-duplicate (Jaccard >= 0.8) a test source into the test split."""
+    return [{**p, "split": "test"} if p.get("split") is None and any(jaccard(p["source"], t) >= 0.8
+                                                                    for t in test_sources) else p
+            for p in pairs]
 
 
 def make_examples(pairs: list[dict[str, Any]], drugs: list[str], rng: random.Random,
@@ -177,6 +197,10 @@ def main(argv: list[str] | None = None) -> int:
                                    for en, es in test_pairs]
     pairs += [{"origin": "emea", "source": en, "translation": es, "split": None}
               for en, es in read_emea(REPO / "data" / "clean", [en for en, _ in test_pairs], args.emea, rng)]
+
+    test_sources = [p["source"] for p in pairs
+                    if (p.get("split") or split_for(p["source"], args.test_fraction)) == "test"]
+    pairs = dedupe_against(pairs, test_sources)
 
     if not args.no_translate:
         from models.translation.client import TranslationClient
