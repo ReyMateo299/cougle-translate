@@ -23,3 +23,9 @@ data/clean/
 *.safetensors
 *.bin
 *.pt
+
+# CDK
+cdk/node_modules/
+cdk/cdk.out/
+cdk/.build/
+cdk/cdk.context.json
