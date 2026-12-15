@@ -34,6 +34,12 @@ variable "decision_model_expected" {
   default     = false
 }
 
+variable "ner_enabled" {
+  description = "Run Amazon Comprehend Medical clinical NER before translation for drug and dosage verification ($0.01 per 100-char unit, pay-per-request)."
+  type        = bool
+  default     = true
+}
+
 variable "prompt_versions" {
   description = "Prompt versions to alarm on by version (the PromptVersion the Lambda reports). Add each real version once the decision service promotes it. Leave out \"rules-only\" and \"memory-only\"."
   type        = list(string)

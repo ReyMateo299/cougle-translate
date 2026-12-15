@@ -36,6 +36,11 @@
   .pass { background:var(--pass-bg); color:var(--pass); }
   .review { background:var(--review-bg); color:var(--review); }
   .tag { display:inline-block; padding:1px 8px; border-radius:6px; background:#eef1f5; color:var(--muted); font-size:.8rem; margin-right:4px; }
+  .entities { margin-top:6px; display:flex; flex-wrap:wrap; gap:4px; }
+  .entity { display:inline-block; padding:1px 8px; border-radius:6px; font-size:.78rem; font-weight:500; }
+  .entity-med { background:#e6f4f1; color:#0f5c4e; }
+  .entity-cond { background:#f3ecfa; color:#5b2d8a; }
+  .entity-other { background:#eef1f5; color:var(--muted); }
   .summary { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
   .meta { color:var(--muted); font-size:.875rem; }
   table { width:100%; border-collapse:collapse; }
@@ -136,6 +141,18 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const pct = (p) => `${Math.round((p ?? 0) * 100)}%`;
 const QUESTION = { critical: "critical error", dose_number: "dose / number", negation_action: "negation", drug_name: "drug name", omission: "omission" };
+const ENTITY_LABEL = { MEDICATION: "Rx", MEDICAL_CONDITION: "Condition", TEST_TREATMENT_PROCEDURE: "Procedure", ANATOMY: "Anatomy" };
+
+function entityChips(entities) {
+  if (!entities || !entities.length) return "";
+  return `<div class="entities">${entities.map((e) => {
+    const cls = e.category === "MEDICATION" ? "entity-med" : (e.category === "MEDICAL_CONDITION" ? "entity-cond" : "entity-other");
+    const attrs = (e.attributes || []).filter((a) => ["STRENGTH", "DOSAGE", "FREQUENCY", "DURATION"].includes(a.type)).map((a) => a.text);
+    const label = ENTITY_LABEL[e.category] || e.category;
+    const detail = attrs.length ? ` (${attrs.join(" · ")})` : "";
+    return `<span class="entity ${cls}" title="${esc(e.category)} · ${esc(e.type || "")} · ${pct(e.score)}">${esc(label)}: ${esc(e.text)}${esc(detail)}</span>`;
+  }).join("")}</div>`;
+}
 
 // ---- settings ----------------------------------------------------------------------------
 const apiInput = $("api");
@@ -193,7 +210,7 @@ function judgeText(s) {
 
 function renderTranslation(r) {
   const rows = r.sentences.map((s) => `<tr>
-      <td>${esc(s.source)}</td>
+      <td>${esc(s.source)}${entityChips(s.entities)}</td>
       <td>${esc(s.translation)}</td>
       <td>${s.origin === "memory" ? memoryText(s) : `${badge(s.verdict)}<div class="meta">${judgeText(s)}</div>`}</td>
       <td>${s.reasons.length ? `<ul class="reasons">${s.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</td>
@@ -201,13 +218,16 @@ function renderTranslation(r) {
   const unjudged = r.sentences.filter((s) => s.origin !== "memory" && !s.judge);
   const fallback = unjudged.length ?
     `<div class="warn">The decision model ${r.judge_status === "partial" ? "stopped answering partway through this note" : "is unavailable"}. ${unjudged.every((s) => s.verdict === "review") ? "Every fresh sentence without a judgment requires human review." : "The API returned a pass without a judgment."}</div>` : "";
+  const nerWarn = r.ner_status === "unavailable"
+    ? `<div class="warn">Clinical NER unavailable: drug and dosage entity extraction was skipped for this request.</div>` : "";
+  const nerMeta = r.entities_count ? ` · ${r.entities_count} clinical ${r.entities_count === 1 ? "entity" : "entities"}` : "";
   const queued = r.review_ids.length
     ? ` · ${r.review_ids.length} sentence${r.review_ids.length > 1 ? "s" : ""} sent to a human reviewer <button class="link" type="button" onclick="show('review')">open review queue</button>` : "";
   $("out").innerHTML = `
     <div class="card">
-      ${fallback}
+      ${fallback}${nerWarn}
       <div class="summary">${badge(r.verdict)}
-        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${r.memory_hits ? ` · ${r.memory_hits} reviewer-verified sentence${r.memory_hits > 1 ? "s" : ""} reused` : ""}${queued}</span></div>
+        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${nerMeta}${r.memory_hits ? ` · ${r.memory_hits} reviewer-verified sentence${r.memory_hits > 1 ? "s" : ""} reused` : ""}${queued}</span></div>
       <label>Translation</label>
       <pre>${esc(r.translation)}</pre>
     </div>
@@ -312,6 +332,7 @@ function pendingCard(item) {
       <div><label>Machine translation</label><pre>${esc(item.machine_translation)}</pre></div>
     </div>
     <ul class="reasons">${(item.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${entityChips(item.entities)}
     <div style="margin:8px 0">${judgeChips(item)}</div>
     ${referencesHtml(item)}
     <details><summary>Whole note</summary><p class="context">${contextHtml(item)}</p></details>

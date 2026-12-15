@@ -20,6 +20,9 @@ judge_api_url = ""
 alert_email             = ""
 decision_model_expected = false
 
+# Clinical NER before translation (Amazon Comprehend Medical, pay-per-request).
+ner_enabled = true
+
 # By-prompt-version alarms (modules/monitoring/by_version.tf). Defaults suit real
 # traffic. For a live demo, use a short period and a low minimum so an alarm can
 # fire at demo volume, then put these back afterwards:

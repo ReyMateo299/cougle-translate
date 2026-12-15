@@ -24,6 +24,8 @@ Settings (environment variables, set by Terraform):
   METRICS_NAMESPACE      CloudWatch namespace
   MEMORY_VECTOR_BUCKET, MEMORY_INDEX, EMBED_MODEL_ID, EMBED_DIMENSIONS
                          translation memory (api/memory.py); unset = memory off
+  NER_ENABLED            "true" to run Amazon Comprehend Medical clinical NER before translation
+  NER_MIN_SCORE          minimum entity confidence score (default 0.5)
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from api.memory import TranslationMemory
 from api.reviews import ReviewStore, new_review_item
 from api.text import InputError, prepare
 from models.decision.checks import run_checks
+from models.ner.client import ClinicalEntity, ClinicalNERClient, NERError
 from models.translation.client import TranslationClient, TranslationError
 
 logger = logging.getLogger()
@@ -67,9 +70,11 @@ class LiveService:
         judge_factory: Callable[[dict[str, str]], Any] = lambda env: JudgeClient(env.get("JUDGE_API_URL", "")),
         emit: Callable[[str], None] = print,
         memory: TranslationMemory | None = None,
+        ner: Any = None,
     ) -> None:
         self.env = env
         self.memory = memory
+        self.ner = ner
         self.translator = translator
         self.s3 = s3
         self.reviews = reviews
@@ -80,7 +85,16 @@ class LiveService:
         start = time.perf_counter()
         request_id = str(uuid.uuid4())
         sentences, target_lang = prepare(text, target_lang)
-        stats = {"memory_hits": 0, "memory_errors": 0}
+        stats = {"memory_hits": 0, "memory_errors": 0, "entities_detected": 0, "ner_errors": 0}
+
+        # 1. Check translation memory first so exact reviewer-verified matches skip NER, Translate, and /judge.
+        memory_results: list[dict[str, Any] | None] = [
+            self._from_memory(i, source, target_lang, stats) for i, source in enumerate(sentences)
+        ]
+        fresh_indices = [i for i, reused in enumerate(memory_results) if reused is None]
+
+        # 2. Run clinical NER once across all fresh sentences before translation.
+        entities_by_idx, ner_status, ner_error, ner_ms = self._extract_entities(sentences, fresh_indices, stats)
 
         # The judge is created when the first fresh sentence needs it, so a request answered
         # entirely from memory never calls (or counts a failure of) the decision service.
@@ -92,7 +106,7 @@ class LiveService:
         versions: list[str] = []
         translate_ms = judge_ms = 0.0
         for i, source in enumerate(sentences):
-            reused = self._from_memory(i, source, target_lang, stats)
+            reused = memory_results[i]
             if reused is not None:
                 results.append(reused)
                 continue
@@ -104,9 +118,10 @@ class LiveService:
                 except JudgeUnavailable as exc:
                     judge, judge_error = None, str(exc)
 
+            sentence_entities = entities_by_idx.get(i, [])
             t = self.translator.translate(source, source_lang="en", target_lang=target_lang)
             translate_ms += t.latency_ms
-            checks = run_checks(source, t.translated_text, "en", target_lang)
+            checks = run_checks(source, t.translated_text, "en", target_lang, entities=sentence_entities)
             reasons = list(checks.reasons)
 
             judgment = None
@@ -132,6 +147,7 @@ class LiveService:
                     "reasons": reasons,
                     "checks_passed": checks.passed,
                     "origin": "machine",
+                    "entities": [e.to_dict() for e in sentence_entities],
                     "judge_unavailable": judgment is None,
                     "judge": None
                     if judgment is None
@@ -160,6 +176,9 @@ class LiveService:
             "prompt_version": prompt_version,
             "judge_status": judge_status,
             "judge_error": judge_error,
+            "ner_status": ner_status,
+            "ner_error": ner_error,
+            "entities_count": stats["entities_detected"],
             "translation_model": getattr(self.translator, "model_name", "amazon-translate"),
             "source_lang": "en",
             "target_lang": target_lang,
@@ -172,8 +191,29 @@ class LiveService:
         record["review_ids"] = self._create_reviews(record, sentences, stats)
         record["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
         self._log_record(record)
-        self._emit_metrics(record, translate_ms, judge_ms, stats)
+        self._emit_metrics(record, translate_ms, judge_ms, ner_ms, stats)
         return record
+
+    # ---- clinical NER: batched once per request before translation; failure never drops translation ---
+    def _extract_entities(
+        self,
+        sentences: list[str],
+        fresh_indices: list[int],
+        stats: dict[str, int],
+    ) -> tuple[dict[int, list[ClinicalEntity]], str, str | None, float]:
+        if self.ner is None:
+            return {}, "disabled", None, 0.0
+        if not fresh_indices:
+            return {}, "skipped", None, 0.0
+        try:
+            extracted, ner_ms = self.ner.extract_for_sentences([sentences[i] for i in fresh_indices])
+        except (NERError, Exception) as exc:
+            stats["ner_errors"] += 1
+            logger.exception("Clinical NER failed; continuing translation without entity checks")
+            return {}, "unavailable", str(exc), 0.0
+        by_idx = {idx: ents for idx, ents in zip(fresh_indices, extracted)}
+        stats["entities_detected"] = sum(len(ents) for ents in extracted)
+        return by_idx, "ok", None, ner_ms
 
     # ---- translation memory: exact matches only; any failure means "no memory" ---------------
     def _from_memory(self, index: int, source: str, target_lang: str, stats: dict[str, int]) -> dict[str, Any] | None:
@@ -202,6 +242,7 @@ class LiveService:
             "checks_passed": True,
             "origin": "memory",
             "memory": entry.provenance(),
+            "entities": [],
             "judge": None,
         }
 
@@ -253,7 +294,7 @@ class LiveService:
             logger.exception("Could not log request %s to S3", record["request_id"])
 
     def _emit_metrics(self, record: dict[str, Any], translate_ms: float, judge_ms: float,
-                      stats: dict[str, int]) -> None:
+                      ner_ms: float, stats: dict[str, int]) -> None:
         # Sentence counts are FRESH sentences only (memory hits are reported as MemoryHits), so
         # per-prompt-version flag rates stay comparable as the memory grows.
         sentences = [s for s in record["sentences"] if s["origin"] == "machine"]
@@ -271,11 +312,15 @@ class LiveService:
             "ReviewsCreated": (len(record["review_ids"]), "Count"),
             "MemoryHits": (stats["memory_hits"], "Count"),
             "MemoryErrors": (stats["memory_errors"], "Count"),
+            "EntitiesDetected": (stats["entities_detected"], "Count"),
+            "NerErrors": (stats["ner_errors"], "Count"),
             "LatencyMs": (record["latency_ms"], "Milliseconds"),
             "TranslateLatencyMs": (round(translate_ms, 1), "Milliseconds"),
         }
         if judged:
             m["JudgeLatencyMs"] = (round(judge_ms, 1), "Milliseconds")
+        if record["ner_status"] == "ok":
+            m["NerLatencyMs"] = (round(ner_ms, 1), "Milliseconds")
         metrics.emit(m, record["prompt_version"], out=self.emit,
                      namespace=self.env.get("METRICS_NAMESPACE", metrics.NAMESPACE),
                      RequestId=record["request_id"])
@@ -298,6 +343,7 @@ def _default_service() -> LiveService:
             s3=boto3.client("s3"),
             reviews=ReviewStore(table, boto3.client("dynamodb")) if table else None,
             memory=TranslationMemory.from_env(env),  # None (off) unless MEMORY_* are set
+            ner=ClinicalNERClient.from_env(env),  # None (off) unless NER_ENABLED=true
         )
     return _service
 

@@ -49,6 +49,8 @@ module "live_api" {
   memory_index_name    = module.vector_store.index_name
   memory_index_arn     = module.vector_store.index_arn
   embed_dimensions     = module.vector_store.dimension
+
+  ner_enabled = var.ner_enabled
 }
 
 module "monitoring" {

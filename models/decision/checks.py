@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Any
 
 # Spanish target only for now; add a word list per language to support more.
 _NEGATION = {
@@ -109,7 +110,14 @@ def check_length(source: str, translation: str) -> str | None:
     return None
 
 
-def run_checks(source: str, translation: str, source_lang: str = "en", target_lang: str = "es") -> CheckResult:
+def run_checks(
+    source: str,
+    translation: str,
+    source_lang: str = "en",
+    target_lang: str = "es",
+    *,
+    entities: list[Any] | None = None,
+) -> CheckResult:
     reasons = [
         r
         for r in (
@@ -120,4 +128,8 @@ def run_checks(source: str, translation: str, source_lang: str = "en", target_la
         )
         if r
     ]
+    if entities:
+        from models.ner.client import verify_clinical_entities
+
+        reasons.extend(verify_clinical_entities(entities, translation, target_lang))
     return CheckResult(passed=not reasons, reasons=reasons)
