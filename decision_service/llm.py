@@ -12,6 +12,10 @@ READ_TIMEOUT_S = 420
 MAX_ATTEMPTS = 2
 
 
+class LLMTruncated(RuntimeError):
+    """The model hit maxTokens before finishing (reasoning models spend part of the budget thinking)."""
+
+
 def make_llm_caller(model_id: str, region: str, *, max_tokens: int = 16000,
                     temperature: float = 0.2) -> Callable[[str, str], str]:
     import boto3
@@ -29,6 +33,9 @@ def make_llm_caller(model_id: str, region: str, *, max_tokens: int = 16000,
             messages=[{"role": "user", "content": [{"text": message}]}],
             inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
         )
+        if response.get("stopReason") == "max_tokens":
+            raise LLMTruncated(f"{model_id} stopped at max_tokens={max_tokens} before finishing its reply; "
+                               "raise max_tokens or use a model that reasons less.")
         blocks = response["output"]["message"]["content"]
         # Keep only text; skip reasoningContent and any other block type.
         return "".join(b["text"] for b in blocks if isinstance(b.get("text"), str))

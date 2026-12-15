@@ -86,3 +86,20 @@ def test_llm_caller_uses_converse_and_returns_only_text_blocks(monkeypatch):
     assert cfg.read_timeout == 420 and cfg.connect_timeout == 5
     assert cfg.retries["max_attempts"] == 2 and cfg.retries["mode"] == "standard"
     assert cfg.read_timeout * cfg.retries["max_attempts"] < 900
+
+
+def test_llm_caller_reports_a_reply_cut_off_by_the_token_limit(monkeypatch):
+    import boto3
+    import pytest
+
+    from decision_service.llm import LLMTruncated, make_llm_caller
+
+    class FakeBedrock:
+        def converse(self, **kwargs):
+            return {"stopReason": "max_tokens",
+                    "output": {"message": {"role": "assistant", "content": [{"text": '{"prompt": {"quest'}]}}}
+
+    monkeypatch.setattr(boto3, "client", lambda service, **kw: FakeBedrock())
+    call = make_llm_caller("openai.gpt-oss-120b-1:0", "us-east-1", max_tokens=50)
+    with pytest.raises(LLMTruncated, match="max_tokens=50"):
+        call("sys", "hello")

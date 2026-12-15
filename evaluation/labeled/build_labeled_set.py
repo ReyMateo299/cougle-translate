@@ -142,7 +142,7 @@ def llm_examples(call, rows: list[dict[str, Any]], count: int, rng: random.Rando
         items = [{"id": r["id"], "error_type": rng.choice(sorted(ERROR_TYPES)), "source": r["source"],
                   "translation": r["translation"]} for r in batch]
         out.extend(parse_llm_examples(call(INJECTION_SYSTEM, json.dumps({"items": items}, ensure_ascii=False)),
-                                         originals))
+                                        originals))
     return out
 
 

@@ -142,7 +142,7 @@ def rewrite(event: dict[str, Any], context: Any = None, deps: Deps | None = None
     try:
         candidate, reasoning = parse_response(d.call_llm(SYSTEM_PROMPT, message), best, state["live_version"])
     except Exception as exc:  # noqa: BLE001
-        # Deliberately broad: throttling, outages, a missing SDK or bad output from the model/Bedrock
+        # Deliberately broad: throttling, outages, a reply cut off at max_tokens or bad output from the model/Bedrock
         # are one failed attempt, not a failed run (botocore's ClientError is not a RuntimeError).
         state["candidate"] = None
         state["rewrite_errors"] = [*state.get("rewrite_errors", []),
