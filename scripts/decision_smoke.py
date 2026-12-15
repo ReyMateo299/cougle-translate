@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import os
+import urllib.error
 import urllib.request
 
 import boto3
@@ -34,7 +36,11 @@ def call(api: str, method: str, path: str, body: dict | None = None, signed: boo
         with urllib.request.urlopen(req, timeout=40) as resp:
             return resp.status, json.loads(resp.read())
     except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read() or b"{}")
+        text = exc.read().decode("utf-8", "replace")
+        try:
+            return exc.code, json.loads(text or "{}")
+        except ValueError:
+            return exc.code, {"raw": text[:300]}
 
 
 def main() -> int:
@@ -43,18 +49,32 @@ def main() -> int:
     ap.add_argument("--evaluate", action="store_true")
     ap.add_argument("--promote")
     args = ap.parse_args()
+    if os.environ.get("AWS_PROFILE", "default") == "default":
+        sys.exit("export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 first (never the default profile)")
     api = args.api.rstrip("/")
+    print("Caller account:", boto3.client("sts").get_caller_identity()["Account"])
 
-    print("GET /prompts", call(api, "GET", "/prompts"))
-    print("POST /decide", call(api, "POST", "/decide", {"state": "Help! My payouts failed.",
-                                                         "questions": {"urgent": {"type": "noul", "instructions": "Is this urgent?"}}}))
+    failed = False
+
+    def run(label: str, *a, strict: bool = False, **kw) -> None:
+        nonlocal failed
+        status, body = call(*a, **kw)
+        print(label, status, body)
+        if status >= 500 and not (strict and status == 503):
+            failed = True
+        if strict and status not in (200, 503):
+            failed = True
+
+    run("GET /prompts", api, "GET", "/prompts")
+    run("POST /decide", api, "POST", "/decide", {"state": "Help! My payouts failed.",
+                                                 "questions": {"urgent": {"type": "noul", "instructions": "Is this urgent?"}}}, strict=True)
     for source, translation in SAMPLES:
-        print("POST /judge", call(api, "POST", "/judge", {"source": source, "translation": translation}))
+        run("POST /judge", api, "POST", "/judge", {"source": source, "translation": translation}, strict=True)
     if args.evaluate:
-        print("POST /prompts/evaluate", call(api, "POST", "/prompts/evaluate", signed=True))
+        run("POST /prompts/evaluate", api, "POST", "/prompts/evaluate", signed=True)
     if args.promote:
-        print(f"POST /prompts/{args.promote}/promote", call(api, "POST", f"/prompts/{args.promote}/promote", signed=True))
-    return 0
+        run(f"POST /prompts/{args.promote}/promote", api, "POST", f"/prompts/{args.promote}/promote", signed=True)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

@@ -10,14 +10,28 @@ Two stacks ([design](../docs/superpowers/specs/2026-12-14-decision-service-desig
 ## Every session
 
 ```bash
-export AWS_PROFILE=<team profile> AWS_REGION=us-east-1
-aws sts get-caller-identity --query Account --output text   # must be the team account
-cd cdk && npm ci
+export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
+: "${AWS_PROFILE:?}"
+aws sts get-caller-identity --query Account --output text   # must equal the team account id
+export TEAM_ACCOUNT_ID=<team account id>                     # decider-down.sh checks it
+cd cdk && npm ci                                              # optional guard: add -c team_account_id=<id> to cdk commands
 npx cdk deploy cougle-translate-dev-decision-service          # cheap; stays up between sessions
 npx cdk deploy cougle-translate-dev-decider-endpoint          # starts the $1/hour meter (10 to 15 minutes)
-python ../scripts/decision_smoke.py --api <ApiUrl>
+python ../scripts/decision_smoke.py --api <ApiUrl>   # ApiUrl: output of the service stack
 npx cdk destroy cougle-translate-dev-decider-endpoint         # right after the session
 bash ../scripts/decider-down.sh                                # confirms nothing is left
+```
+
+The account printed by `sts` must equal the team account id; set it as `TEAM_ACCOUNT_ID` and
+optionally pass `-c team_account_id=<id>` so the app refuses any other account. The app, smoke
+script and `decider-down.sh` all refuse the `default` profile, which on team machines may be a
+personal or work account.
+
+Offline synth (no AWS calls, placeholder account only):
+
+```bash
+CDK_OFFLINE_SYNTH=1 CDK_DEFAULT_ACCOUNT=111122223333 CDK_DEFAULT_REGION=us-east-1 \
+  AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 npx cdk synth --quiet
 ```
 
 ## Teardown policy
@@ -28,6 +42,8 @@ and the Model Registry group have fixed names and are RETAINED on destroy, so a 
 `cdk deploy` of the service stack would fail with "already exists".
 
 ### Full removal (end of project)
+
+Each `cdk destroy` asks for confirmation. The endpoint stack must already be gone before step 3.
 
 1. Destroy the endpoint stack:
    ```bash
@@ -50,8 +66,10 @@ and the Model Registry group have fixed names and are RETAINED on destroy, so a 
 
 ## Labeled examples
 
+Run from the repo root (`cd ..` if you are in `cdk/`):
+
 ```bash
-python -m evaluation.labeled.build_labeled_set --bucket <BucketName output> --review 10
+python -m evaluation.labeled.build_labeled_set --bucket <BucketName> --review 10   # BucketName: output of the service stack
 ```
 
 - Build with Amazon Translate enabled (the default) for the live session, so dev and test both

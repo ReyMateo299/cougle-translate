@@ -17,6 +17,7 @@
     "disagreement_threshold": 0.3,
     "flag_rate_threshold": 0.5,
     "min_judged": 20,
-    "purge": false
+    "purge": false,
+    "team_account_id": ""
   }
 }

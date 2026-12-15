@@ -46,7 +46,7 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `evaluation/` | Scoring prompt versions on labeled translation errors |
 | `notebooks/` | Exploration |
 | `tests/` | pytest suite (`pytest` from the repo root) |
-| `.github/workflows/ci.yml` | CI: Terraform fmt/validate, secret scan, pytest |
+| `.github/workflows/ci.yml` | CI: Terraform fmt/validate, secret scan, pytest, CDK build and tests |
 
 All resource names are prefixed with `cougle-translate` (`var.project`).
 
