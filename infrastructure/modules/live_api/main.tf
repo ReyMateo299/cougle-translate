@@ -1,7 +1,23 @@
 # ── modules/live_api ─────────────────────────────────────────────────────────
-# The live request path: HTTP API -> Lambda -> Amazon Translate -> checks ->
-# Strands Decider endpoint -> SQS review queue. Nothing here is billed by the
-# hour; the decision model endpoint is deployed outside this module.
+# The live request path and the human review it feeds:
+#
+#   ui/index.html --> HTTP API --POST /translate------> translate Lambda --> Amazon Translate
+#                         |                                   |           --> rule checks
+#                         |                                   |           --> decision service POST /judge
+#                         |                                   v
+#                         |                      review table (DynamoDB) <-- flagged sentences
+#                         |                                   ^
+#                         +--GET /reviews, POST /reviews/{id}-+-- reviews Lambda (reviewer passcode)
+#                                                                   |
+#                                                                   v
+#                                                 s3://<data>/labeled/human/ (labeled rows)
+#
+# Two Lambdas, two roles (least privilege, as in Lab 2's role split): only the
+# reviews function can read the passcode, change review items or write labeled
+# rows; only the translate function can call Amazon Translate.
+#
+# Nothing here is billed by the hour. The decision service (its API and GPU
+# endpoint) is a separate CDK stack; this module only needs its URL.
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
@@ -9,18 +25,19 @@ data "aws_region" "current" {}
 locals {
   name = "${var.project}-${var.environment}"
 
-  # Files the Lambda imports. boto3 comes with the Lambda runtime.
+  # Files the Lambdas import. boto3 comes with the Lambda runtime.
   package_files = concat(
     tolist(fileset(var.source_root, "api/*.py")),
-    tolist(fileset(var.source_root, "models/decision/*.py")),
-    tolist(fileset(var.source_root, "models/decision/prompts/*.json")),
-    ["models/translation/client.py", "data/cleaner.py"],
+    ["models/decision/checks.py", "models/translation/client.py", "data/cleaner.py"],
   )
 
-  endpoint_arn = "arn:aws:sagemaker:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:endpoint/${var.decider_endpoint_name}"
+  lambda_assume_role = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }]
+  })
 }
 
-# ── Lambda package ───────────────────────────────────────────────────────────
+# ── Lambda package (shared by both functions) ────────────────────────────────
 data "archive_file" "lambda" {
   type        = "zip"
   output_path = "${path.module}/.build/live_api.zip"
@@ -34,59 +51,85 @@ data "archive_file" "lambda" {
   }
 }
 
-# ── Review queue and live prompt version ─────────────────────────────────────
-resource "aws_sqs_queue" "review" {
-  name                      = "${local.name}-review"
-  message_retention_seconds = 345600 # 4 days
-  sqs_managed_sse_enabled   = true
+# ── Review table ─────────────────────────────────────────────────────────────
+# One item per flagged sentence. Holds translation text, so: encrypted at rest
+# (AWS-owned key by default), point-in-time recovery on, demo text only.
+resource "aws_dynamodb_table" "reviews" {
+  name         = "${local.name}-reviews"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "review_id"
+
+  attribute {
+    name = "review_id"
+    type = "S"
+  }
+  attribute {
+    name = "status"
+    type = "S"
+  }
+  attribute {
+    name = "created_at"
+    type = "S"
+  }
+
+  # GET /reviews?status=pending lists by status, oldest first.
+  global_secondary_index {
+    name            = "status-created_at"
+    hash_key        = "status"
+    range_key       = "created_at"
+    projection_type = "ALL"
+  }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
-resource "aws_ssm_parameter" "live_prompt_version" {
-  name        = "/${var.project}/${var.environment}/live-prompt-version"
-  description = "Prompt version the live API uses (models/decision/prompts/<version>.json)"
-  type        = "String"
-  value       = var.initial_prompt_version
+# ── Reviewer passcode ────────────────────────────────────────────────────────
+# DEMO control only (see api/README.md, "Who can approve"). Terraform creates
+# the parameter with a placeholder and never sees the real value, so the
+# passcode is not in git or in Terraform state. Reviews stay locked until it is
+# set:  aws ssm put-parameter --name <this> --type SecureString --overwrite --value '...'
+resource "aws_ssm_parameter" "reviewer_passcode" {
+  name        = "/${var.project}/${var.environment}/reviewer-passcode"
+  description = "Shared reviewer passcode for the demo review API. Production uses Cognito sign-in instead."
+  type        = "SecureString"
+  value       = "CHANGE_ME"
 
-  # Deployment switches versions by writing this parameter; Terraform must not undo it.
   lifecycle {
     ignore_changes = [value]
   }
 }
 
-# ── IAM ──────────────────────────────────────────────────────────────────────
-resource "aws_iam_role" "lambda" {
-  name = "${local.name}-live-api"
-  assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }]
-  })
+# ── translate Lambda: POST /translate ────────────────────────────────────────
+resource "aws_cloudwatch_log_group" "translate" {
+  name              = "/aws/lambda/${local.name}-translate"
+  retention_in_days = var.log_retention_days
 }
 
-resource "aws_iam_role_policy" "lambda" {
-  name = "live-api"
-  role = aws_iam_role.lambda.id
+resource "aws_iam_role" "translate" {
+  name               = "${local.name}-translate"
+  assume_role_policy = local.lambda_assume_role
+}
+
+resource "aws_iam_role_policy" "translate" {
+  name = "translate"
+  role = aws_iam_role.translate.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.lambda.arn}:*" },
-      { Effect = "Allow", Action = "translate:TranslateText", Resource = "*" },
-      { Effect = "Allow", Action = "sagemaker:InvokeEndpoint", Resource = local.endpoint_arn },
-      { Effect = "Allow", Action = "sqs:SendMessage", Resource = aws_sqs_queue.review.arn },
-      { Effect = "Allow", Action = "s3:PutObject", Resource = "${var.data_bucket_arn}/${var.log_prefix}*" },
-      { Effect = "Allow", Action = "ssm:GetParameter", Resource = aws_ssm_parameter.live_prompt_version.arn },
+      { Sid = "Logs", Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.translate.arn}:*" },
+      { Sid = "Translate", Effect = "Allow", Action = "translate:TranslateText", Resource = "*" },
+      { Sid = "CreateReviews", Effect = "Allow", Action = "dynamodb:PutItem", Resource = aws_dynamodb_table.reviews.arn },
+      { Sid = "LogRequests", Effect = "Allow", Action = "s3:PutObject", Resource = "${var.data_bucket_arn}/${var.log_prefix}*" },
     ]
   })
 }
 
-# ── Lambda ───────────────────────────────────────────────────────────────────
-resource "aws_cloudwatch_log_group" "lambda" {
-  name              = "/aws/lambda/${local.name}-live-api"
-  retention_in_days = var.log_retention_days
-}
-
-resource "aws_lambda_function" "live_api" {
-  function_name    = "${local.name}-live-api"
-  role             = aws_iam_role.lambda.arn
+resource "aws_lambda_function" "translate" {
+  function_name    = "${local.name}-translate"
+  description      = "POST /translate: Amazon Translate, rule checks, decision service judge, review items"
+  role             = aws_iam_role.translate.arn
   runtime          = "python3.12"
   handler          = "api.handler.lambda_handler"
   filename         = data.archive_file.lambda.output_path
@@ -96,42 +139,112 @@ resource "aws_lambda_function" "live_api" {
 
   environment {
     variables = {
-      PROMPT_VERSION_PARAM  = aws_ssm_parameter.live_prompt_version.name
-      DECIDER_ENDPOINT_NAME = var.decider_endpoint_name
-      REVIEW_QUEUE_URL      = aws_sqs_queue.review.url
-      LOG_BUCKET            = var.data_bucket_name
-      LOG_PREFIX            = var.log_prefix
-      METRICS_NAMESPACE     = "COUGleTranslate/Live"
+      JUDGE_API_URL     = var.judge_api_url
+      REVIEW_TABLE      = aws_dynamodb_table.reviews.name
+      LOG_BUCKET        = var.data_bucket_name
+      LOG_PREFIX        = var.log_prefix
+      METRICS_NAMESPACE = "COUGleTranslate/Live"
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.lambda, aws_iam_role_policy.lambda]
+  depends_on = [aws_cloudwatch_log_group.translate, aws_iam_role_policy.translate]
+}
+
+# ── reviews Lambda: GET /reviews, POST /reviews/{id} ─────────────────────────
+resource "aws_cloudwatch_log_group" "reviews" {
+  name              = "/aws/lambda/${local.name}-reviews"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_iam_role" "reviews" {
+  name               = "${local.name}-reviews"
+  assume_role_policy = local.lambda_assume_role
+}
+
+resource "aws_iam_role_policy" "reviews" {
+  name = "reviews"
+  role = aws_iam_role.reviews.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Sid = "Logs", Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.reviews.arn}:*" },
+      {
+        Sid      = "ReadAndDecideReviews"
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:UpdateItem"]
+        Resource = [aws_dynamodb_table.reviews.arn, "${aws_dynamodb_table.reviews.arn}/index/status-created_at"]
+      },
+      # SecureString with the AWS-managed aws/ssm key: its key policy already lets
+      # account principals decrypt through SSM, so no kms:Decrypt statement is needed.
+      { Sid = "ReadPasscode", Effect = "Allow", Action = "ssm:GetParameter", Resource = aws_ssm_parameter.reviewer_passcode.arn },
+      { Sid = "WriteLabeledRows", Effect = "Allow", Action = "s3:PutObject", Resource = "${var.data_bucket_arn}/${var.labeled_prefix}*" },
+    ]
+  })
+}
+
+resource "aws_lambda_function" "reviews" {
+  function_name    = "${local.name}-reviews"
+  description      = "Reviewer API: list flagged sentences, approve or revise, write labeled rows"
+  role             = aws_iam_role.reviews.arn
+  runtime          = "python3.12"
+  handler          = "api.reviews_handler.lambda_handler"
+  filename         = data.archive_file.lambda.output_path
+  source_code_hash = data.archive_file.lambda.output_base64sha256
+  timeout          = 10
+  memory_size      = 256
+
+  environment {
+    variables = {
+      REVIEW_TABLE      = aws_dynamodb_table.reviews.name
+      PASSCODE_PARAM    = aws_ssm_parameter.reviewer_passcode.name
+      LABELED_BUCKET    = var.data_bucket_name
+      LABELED_PREFIX    = var.labeled_prefix
+      METRICS_NAMESPACE = "COUGleTranslate/Live"
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.reviews, aws_iam_role_policy.reviews]
 }
 
 # ── HTTP API ─────────────────────────────────────────────────────────────────
 resource "aws_apigatewayv2_api" "live" {
   name          = "${local.name}-live-api"
+  description   = "COUGle Translate: translate, and human review of flagged sentences"
   protocol_type = "HTTP"
 
   cors_configuration {
     allow_origins = var.allowed_origins
-    allow_methods = ["POST", "OPTIONS"]
-    allow_headers = ["content-type"]
+    allow_methods = ["GET", "POST", "OPTIONS"]
+    allow_headers = ["content-type", "x-reviewer-passcode"]
     max_age       = 300
   }
 }
 
-resource "aws_apigatewayv2_integration" "lambda" {
+resource "aws_apigatewayv2_integration" "translate" {
   api_id                 = aws_apigatewayv2_api.live.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.live_api.invoke_arn
+  integration_uri        = aws_lambda_function.translate.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_integration" "reviews" {
+  api_id                 = aws_apigatewayv2_api.live.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.reviews.invoke_arn
   payload_format_version = "2.0"
 }
 
 resource "aws_apigatewayv2_route" "translate" {
   api_id    = aws_apigatewayv2_api.live.id
   route_key = "POST /translate"
-  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  target    = "integrations/${aws_apigatewayv2_integration.translate.id}"
+}
+
+resource "aws_apigatewayv2_route" "reviews" {
+  for_each  = toset(["GET /reviews", "POST /reviews/{id}"])
+  api_id    = aws_apigatewayv2_api.live.id
+  route_key = each.key
+  target    = "integrations/${aws_apigatewayv2_integration.reviews.id}"
 }
 
 resource "aws_apigatewayv2_stage" "default" {
@@ -144,12 +257,30 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_burst_limit = 10
     throttling_rate_limit  = 5
   }
+
+  # Slow down passcode guessing on the review routes.
+  dynamic "route_settings" {
+    for_each = aws_apigatewayv2_route.reviews
+    content {
+      route_key              = route_settings.value.route_key
+      throttling_burst_limit = 5
+      throttling_rate_limit  = 2
+    }
+  }
 }
 
-resource "aws_lambda_permission" "api" {
-  statement_id  = "AllowHttpApiInvoke"
+resource "aws_lambda_permission" "translate" {
+  statement_id  = "AllowHttpApiTranslate"
   action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.live_api.function_name
+  function_name = aws_lambda_function.translate.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.live.execution_arn}/*/*/translate"
+}
+
+resource "aws_lambda_permission" "reviews" {
+  statement_id  = "AllowHttpApiReviews"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.reviews.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.live.execution_arn}/*/*/reviews*"
 }

@@ -35,22 +35,37 @@ output "glue_job_names" {
   value       = [module.glue.ingest_job_name, module.glue.clean_job_name]
 }
 
-output "translate_url" {
-  description = "POST endpoint of the live API; paste into ui/index.html"
-  value       = module.live_api.translate_url
+output "api_url" {
+  description = "Live API base URL; paste into ui/index.html (API settings)"
+  value       = module.live_api.api_url
 }
 
-output "live_api_function_name" {
-  description = "Lambda function behind the live API"
-  value       = module.live_api.function_name
+output "translate_function_name" {
+  description = "Lambda behind POST /translate"
+  value       = module.live_api.translate_function_name
 }
 
-output "review_queue_url" {
-  description = "SQS queue of requests flagged for human review"
-  value       = module.live_api.review_queue_url
+output "reviews_function_name" {
+  description = "Lambda behind the review routes"
+  value       = module.live_api.reviews_function_name
 }
 
-output "prompt_version_parameter" {
-  description = "SSM parameter holding the live prompt version"
-  value       = module.live_api.prompt_version_parameter
+output "review_table_name" {
+  description = "DynamoDB table of review items"
+  value       = module.live_api.review_table_name
+}
+
+output "reviewer_passcode_parameter" {
+  description = "SSM SecureString to set before reviewers can sign in"
+  value       = module.live_api.reviewer_passcode_parameter
+}
+
+output "alert_topic_arn" {
+  description = "SNS topic for alerts"
+  value       = module.monitoring.alert_topic_arn
+}
+
+output "dashboard_name" {
+  description = "CloudWatch dashboard"
+  value       = module.monitoring.dashboard_name
 }

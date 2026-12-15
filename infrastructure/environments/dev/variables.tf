@@ -16,10 +16,22 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "decider_endpoint_name" {
-  description = "SageMaker endpoint name for Strands Decider (the name Strands' own deploy tooling gives the E2B v2 model)"
+variable "judge_api_url" {
+  description = "Decision service base URL: the ApiUrl output of the cougle-translate-dev-decision-service CDK stack. Empty: /translate uses rule checks only."
   type        = string
-  default     = "strands-decider-e2b-gemma4-v2-2611"
+  default     = ""
+}
+
+variable "alert_email" {
+  description = "Email for alerts (AWS sends a confirmation link first). Empty: no subscription."
+  type        = string
+  default     = ""
+}
+
+variable "decision_model_expected" {
+  description = "Set true only during sessions when the GPU decision endpoint is up; otherwise the decision-service-unavailable alarm sends nothing (suppression rule)."
+  type        = bool
+  default     = false
 }
 
 variable "vpc_cidr" {

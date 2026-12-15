@@ -10,3 +10,12 @@ vpc_cidr                = "10.0.0.0/16"
 public_subnet_cidr      = "10.0.100.0/24"
 availability_zone       = "us-east-1a"
 sagemaker_instance_type = "ml.t3.medium"
+
+# Decision service URL (Andrew's CDK stack). Fill it after deploying that stack:
+#   aws cloudformation describe-stacks --stack-name cougle-translate-dev-decision-service \
+#     --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text
+judge_api_url = ""
+
+# Alerts by email (optional), and the suppression switch for demo sessions.
+alert_email             = ""
+decision_model_expected = false

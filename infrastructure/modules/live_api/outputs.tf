@@ -1,19 +1,29 @@
-output "translate_url" {
-  description = "POST endpoint for the demo page and scripts"
-  value       = "${aws_apigatewayv2_stage.default.invoke_url}translate"
+output "api_url" {
+  description = "Base URL of the live API; the demo page takes this"
+  value       = trimsuffix(aws_apigatewayv2_stage.default.invoke_url, "/")
 }
 
-output "function_name" {
-  description = "Lambda function name (for logs: aws logs tail /aws/lambda/<name>)"
-  value       = aws_lambda_function.live_api.function_name
+output "api_id" {
+  description = "HTTP API id (CloudWatch dimension ApiId)"
+  value       = aws_apigatewayv2_api.live.id
 }
 
-output "review_queue_url" {
-  description = "SQS queue holding requests flagged for human review"
-  value       = aws_sqs_queue.review.url
+output "translate_function_name" {
+  description = "Lambda behind POST /translate"
+  value       = aws_lambda_function.translate.function_name
 }
 
-output "prompt_version_parameter" {
-  description = "SSM parameter holding the live prompt version"
-  value       = aws_ssm_parameter.live_prompt_version.name
+output "reviews_function_name" {
+  description = "Lambda behind the review routes"
+  value       = aws_lambda_function.reviews.function_name
+}
+
+output "review_table_name" {
+  description = "DynamoDB table of review items"
+  value       = aws_dynamodb_table.reviews.name
+}
+
+output "reviewer_passcode_parameter" {
+  description = "SSM SecureString to set before reviewers can sign in"
+  value       = aws_ssm_parameter.reviewer_passcode.name
 }

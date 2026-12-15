@@ -29,13 +29,25 @@ module "glue" {
 }
 
 module "live_api" {
-  source                = "../../modules/live_api"
-  project               = var.project
-  environment           = var.environment
-  source_root           = abspath("${path.root}/../../..")
-  data_bucket_name      = module.storage.bucket_name
-  data_bucket_arn       = module.storage.bucket_arn
-  decider_endpoint_name = var.decider_endpoint_name
+  source           = "../../modules/live_api"
+  project          = var.project
+  environment      = var.environment
+  source_root      = abspath("${path.root}/../../..")
+  data_bucket_name = module.storage.bucket_name
+  data_bucket_arn  = module.storage.bucket_arn
+  judge_api_url    = var.judge_api_url
+}
+
+module "monitoring" {
+  source                  = "../../modules/monitoring"
+  project                 = var.project
+  environment             = var.environment
+  api_id                  = module.live_api.api_id
+  translate_function_name = module.live_api.translate_function_name
+  reviews_function_name   = module.live_api.reviews_function_name
+  glue_job_names          = [module.glue.ingest_job_name, module.glue.clean_job_name]
+  alert_email             = var.alert_email
+  decision_model_expected = var.decision_model_expected
 }
 
 # module "iam" {
