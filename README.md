@@ -34,15 +34,15 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `infrastructure/` | Terraform modules (`storage`, `live_api`, plus unused `vpc`, `iam`, `sagemaker`) and the `dev` and `local` environments |
 | `docker-compose.yml`, `Makefile` | LocalStack validation (`make local-validate`) |
 | `scripts/` | Remote-state bootstrap (`bootstrap-state.sh`) and secret scanning (`check-secrets.sh`) |
-| `data/` | Cleaned EMEA corpus, test set, cleaning script ([details](data/README.md)) |
+| `data/` | Cleaned EMEA corpus, test set, labeled examples, cleaning script ([details](data/README.md)) |
 | `models/translation/` | Translation model client |
 | `models/decision/` | Deterministic checks, the judge (Strands Decider), versioned prompts |
 | `api/` | Live request path: the Lambda behind API Gateway ([details](api/README.md)) |
-| `decision_service/` | Decision service Lambdas: `/judge`, prompt registry, revision loop ([design](docs/superpowers/specs/2026-12-14-decision-service-design.md)) |
+| `decision_service/` | Decision service Lambdas: `/judge`, prompt registry, revision loop ([team guide](docs/decision-service.md), [design](docs/superpowers/specs/2026-12-14-decision-service-design.md)) |
 | `cdk/` | CDK app for the decision model endpoint and decision service ([details](cdk/README.md)) |
 | `evaluation/labeled/` | Builds labeled examples (correct and broken translations) for scoring prompt versions |
 | `ui/` | Demo web page (`ui/index.html`, open it in a browser) |
-| `docs/` | Requirements and architecture |
+| `docs/` | Requirements, architecture, [decision service team guide](docs/decision-service.md) |
 | `evaluation/` | Scoring prompt versions on labeled translation errors |
 | `notebooks/` | Exploration |
 | `tests/` | pytest suite (`pytest` from the repo root) |
@@ -60,6 +60,9 @@ pip install -r requirements.txt
 pytest
 ```
 
+> **Decision service** (flags risky translations, versioned prompts, self-revision loop): start with the
+> [team guide](docs/decision-service.md).
+>
 > LLM on Bedrock: the team account's Claude Opus 5.5 quota is 0, so the decision service uses an LLM on
 > Bedrock (default Claude Haiku 4.5, `us.anthropic.claude-haiku-4-5-20251001-v1:0`). Any on-demand Bedrock text model
 > works by changing `bedrock_model_id` in `cdk/cdk.json`, as long as it returns JSON and handles Spanish.

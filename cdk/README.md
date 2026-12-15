@@ -1,5 +1,6 @@
 # Decision service (CDK)
 
+Operator runbook. New to the service? Read the [team guide](../docs/decision-service.md) first.
 Two stacks ([design](../docs/superpowers/specs/2026-12-14-decision-service-design.md)):
 
 | Stack | What | Cost |
@@ -15,6 +16,7 @@ export AWS_PROFILE=<team profile> AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-eas
 export TEAM_ACCOUNT_ID=<team account id>                     # required: the CDK app refuses to run without it
 aws sts get-caller-identity --query Account --output text   # must equal $TEAM_ACCOUNT_ID
 cd cdk && npm ci
+npx cdk bootstrap aws://$TEAM_ACCOUNT_ID/us-east-1             # first time in the account only
 npx cdk deploy cougle-translate-dev-decision-service          # cheap; stays up between sessions
 npx cdk deploy cougle-translate-dev-decider-endpoint          # starts the $1/hour meter (10 to 15 minutes)
 python ../scripts/decision_smoke.py --api <ApiUrl>   # ApiUrl: output of the service stack; exits 1 unless all 200
