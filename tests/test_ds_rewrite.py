@@ -72,11 +72,11 @@ def test_llm_caller_uses_converse_and_returns_only_text_blocks(monkeypatch):
         return FakeBedrock()
 
     monkeypatch.setattr(boto3, "client", fake_client)
-    call = make_llm_caller("mistral.mistral-large-3-675b-instruct", "us-east-1", max_tokens=123, temperature=0.2)
+    call = make_llm_caller("openai.gpt-oss-120b-1:0", "us-east-1", max_tokens=123, temperature=0.2)
     assert call("sys", "hello") == '{"a": 1}'
     assert seen["service"] == "bedrock-runtime" and seen["client"]["region_name"] == "us-east-1"
     assert seen["converse"] == {
-        "modelId": "mistral.mistral-large-3-675b-instruct",
+        "modelId": "openai.gpt-oss-120b-1:0",
         "system": [{"text": "sys"}],
         "messages": [{"role": "user", "content": [{"text": "hello"}]}],
         "inferenceConfig": {"maxTokens": 123, "temperature": 0.2},

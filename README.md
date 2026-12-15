@@ -61,7 +61,7 @@ pytest
 ```
 
 > LLM on Bedrock: the team account has no Claude Marketplace agreement, so the decision service uses an LLM on
-> Bedrock (default Mistral Large 3, `mistral.mistral-large-3-675b-instruct`). Any on-demand Bedrock text model
+> Bedrock (default OpenAI gpt-oss-120b, `openai.gpt-oss-120b-1:0`). Any on-demand Bedrock text model
 > works by changing `bedrock_model_id` in `cdk/cdk.json`, as long as it returns JSON and handles Spanish.
 
 ```bash

@@ -20,7 +20,7 @@ function template(purge = false) {
     modelRevision: "main",
     modelDataUri: names.modelDataUri("111122223333", "main"),
     seedVersion: "v2",
-    bedrockModelId: "mistral.mistral-large-3-675b-instruct",
+    bedrockModelId: "openai.gpt-oss-120b-1:0",
     bedrockActions: ["bedrock:InvokeModel"],
     recallTarget: 0.9, faTarget: 0.15, maxAttempts: 3, alarmCooldownHours: 6,
     disagreementThreshold: 0.3, flagRateThreshold: 0.5, minJudged: 20, purge,
@@ -120,7 +120,7 @@ test("rewrite function may invoke only the configured Bedrock model", () => {
     Roles: [{ Ref: roleId }],
     PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
       Action: "bedrock:InvokeModel",
-      Resource: "arn:aws:bedrock:us-east-1::foundation-model/mistral.mistral-large-3-675b-instruct",
+      Resource: "arn:aws:bedrock:us-east-1::foundation-model/openai.gpt-oss-120b-1:0",
     })]) },
   });
 });
@@ -129,8 +129,8 @@ test("no policy grants a bedrock-mantle action", () => {
   assert.ok(!JSON.stringify(template().toJSON()).includes("bedrock-mantle"));
 });
 
-test("cdk.json grants bedrock:InvokeModel on Mistral Large 3", () => {
+test("cdk.json grants bedrock:InvokeModel on gpt-oss-120b", () => {
   const cdkJson = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "cdk.json"), "utf8"));
   assert.deepEqual(cdkJson.context.bedrock_actions, ["bedrock:InvokeModel"]);
-  assert.equal(cdkJson.context.bedrock_model_id, "mistral.mistral-large-3-675b-instruct");
+  assert.equal(cdkJson.context.bedrock_model_id, "openai.gpt-oss-120b-1:0");
 });

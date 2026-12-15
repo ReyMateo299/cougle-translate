@@ -40,7 +40,7 @@ class Settings:
             image_uri=env["IMAGE_URI"],
             model_data_uri=env["MODEL_DATA_URI"],
             state_machine_arn=env.get("STATE_MACHINE_ARN", ""),
-            bedrock_model_id=env.get("BEDROCK_MODEL_ID", "mistral.mistral-large-3-675b-instruct"),
+            bedrock_model_id=env.get("BEDROCK_MODEL_ID", "openai.gpt-oss-120b-1:0"),
             region=env.get("AWS_REGION", "us-east-1"),
             recall_target=float(env.get("RECALL_TARGET", "0.9")),
             fa_target=float(env.get("FA_TARGET", "0.15")),
