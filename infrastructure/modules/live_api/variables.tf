@@ -16,7 +16,7 @@ variable "source_root" {
 }
 
 variable "data_bucket_name" {
-  description = "Data bucket; every request is logged under log_prefix"
+  description = "Data bucket: request records go under log_prefix, labeled rows from reviews under labeled_prefix"
   type        = string
 }
 
@@ -31,15 +31,16 @@ variable "log_prefix" {
   default     = "monitoring/requests/"
 }
 
-variable "decider_endpoint_name" {
-  description = "SageMaker endpoint for Strands Decider (not deployed by this module). Requests go to human review while it is not running."
+variable "labeled_prefix" {
+  description = "S3 prefix for labeled rows written from reviewer decisions, in the decision service's JSONL format"
   type        = string
+  default     = "labeled/human/"
 }
 
-variable "initial_prompt_version" {
-  description = "Live prompt version when the parameter is first created. Later switches go through the parameter, not Terraform."
+variable "judge_api_url" {
+  description = "Base URL of the decision service API (CloudFormation output ApiUrl of the decision-service stack). Empty: /translate uses the rule checks only."
   type        = string
-  default     = "v1"
+  default     = ""
 }
 
 variable "allowed_origins" {

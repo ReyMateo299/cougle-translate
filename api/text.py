@@ -20,7 +20,7 @@ from data.cleaner import (
 )
 
 MAX_CHARS = 5_000
-MAX_SENTENCES = 25
+MAX_SENTENCES = 15  # one /judge call per sentence (~0.6 s each, one GPU); keeps a request well under 29 s
 SUPPORTED_TARGETS = {"es": "Spanish"}
 
 # A sentence ends at . ! or ? followed by whitespace and a capital letter, digit or quote,

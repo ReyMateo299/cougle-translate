@@ -5,34 +5,50 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>COUGle Translate (demo)</title>
 <style>
-  :root { --ink:#1d2430; --muted:#5b6575; --line:#d9dee6; --bg:#f6f8fb; --pass:#17663a; --pass-bg:#e5f4eb; --review:#8a4b00; --review-bg:#fff1dc; --accent:#0b5cad; }
+  :root { --ink:#1d2430; --muted:#5b6575; --line:#d9dee6; --bg:#f6f8fb; --pass:#17663a; --pass-bg:#e5f4eb; --review:#8a4b00; --review-bg:#fff1dc; --accent:#0b5cad; --bad:#8b1c1c; --bad-bg:#fdecec; }
   * { box-sizing: border-box; }
   body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 20px 48px; }
   h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 8px; }
   .sub { color: var(--muted); margin: 0 0 16px; }
-  .notice { background:#fdecec; color:#8b1c1c; border:1px solid #f3c4c4; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-weight:600; }
+  .notice { background:var(--bad-bg); color:var(--bad); border:1px solid #f3c4c4; border-radius:8px; padding:10px 14px; margin-bottom:16px; font-weight:600; }
+  .warn { background:var(--review-bg); color:var(--review); border-radius:8px; padding:8px 12px; margin-bottom:12px; font-weight:600; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
   label { display:block; font-weight:600; margin-bottom:6px; }
   textarea { width:100%; min-height:150px; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
+  textarea.small { min-height:70px; }
   .row { display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-top:12px; }
-  select, input[type=url] { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
-  input[type=url] { width: 100%; }
-  button { font:inherit; font-weight:600; padding:9px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
-  button:disabled { opacity:.6; cursor:wait; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  select, input { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  input.wide { width:100%; }
+  button { font:inherit; font-weight:600; padding:9px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#e8eef6; color:var(--accent); }
+  button.approve { background:var(--pass); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
   button.link { background:none; color:var(--accent); padding:0; font-weight:500; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+  .tab { background:none; color:var(--muted); border-radius:8px 8px 0 0; padding:10px 16px; }
+  .tab.active { background:#fff; color:var(--ink); border:1px solid var(--line); border-bottom-color:#fff; margin-bottom:-1px; }
+  .count { display:inline-block; min-width:1.5em; padding:0 6px; border-radius:999px; background:var(--review-bg); color:var(--review); font-size:.8rem; }
   details summary { cursor:pointer; color:var(--muted); }
   .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-weight:700; font-size:.85rem; }
   .pass { background:var(--pass-bg); color:var(--pass); }
   .review { background:var(--review-bg); color:var(--review); }
+  .tag { display:inline-block; padding:1px 8px; border-radius:6px; background:#eef1f5; color:var(--muted); font-size:.8rem; margin-right:4px; }
   .summary { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
   .meta { color:var(--muted); font-size:.875rem; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; vertical-align:top; padding:10px 8px; border-top:1px solid var(--line); }
   th { font-size:.8rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); border-top:0; }
-  td.reasons { font-size:.875rem; color:var(--review); }
-  .error { color:#8b1c1c; font-weight:600; }
-  pre { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:8px; margin:0; }
+  .reasons { font-size:.875rem; color:var(--review); margin:6px 0 0; padding-left:18px; }
+  .error { color:var(--bad); font-weight:600; }
+  pre { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:8px; margin:0; font:inherit; }
+  .context mark { background:var(--review-bg); }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:opacity .2s; }
+  .toast.show { opacity:1; }
+  [hidden] { display:none !important; }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -45,94 +61,295 @@
     <details id="settings">
       <summary>API settings</summary>
       <div style="margin-top:10px">
-        <label for="api">Translate URL (<code>terraform output translate_url</code>)</label>
-        <input id="api" type="url" placeholder="https://xxxx.execute-api.us-east-1.amazonaws.com/translate">
+        <label for="api">Live API URL (<code>terraform output -raw api_url</code>)</label>
+        <input id="api" class="wide" type="url" placeholder="https://xxxx.execute-api.us-east-1.amazonaws.com">
       </div>
     </details>
   </div>
 
-  <form class="card" id="form">
-    <label for="text">Instructions in English</label>
-    <textarea id="text" required>Take 1 tablet of amoxicillin 500 mg every 8 hours for 7 days.
+  <div class="tabs" role="tablist">
+    <button class="tab active" id="tab-translate" role="tab" data-view="translate">Translate</button>
+    <button class="tab" id="tab-review" role="tab" data-view="review">Review <span class="count" id="pending-count" hidden></span></button>
+  </div>
+
+  <!-- ── Translate (clinician) ─────────────────────────────────────────── -->
+  <section id="view-translate">
+    <form class="card" id="form">
+      <label for="text">Instructions in English</label>
+      <textarea id="text" required>Take 1 tablet of amoxicillin 500 mg every 8 hours for 7 days.
 Do not drink alcohol while taking this medicine.
 Call your doctor if your fever is above 38.5 °C.</textarea>
-    <div class="row">
-      <div>
-        <label for="lang">Translate to</label>
-        <select id="lang"><option value="es">Spanish</option></select>
+      <div class="row">
+        <div>
+          <label for="lang">Translate to</label>
+          <select id="lang"><option value="es">Spanish</option></select>
+        </div>
+        <button id="go" type="submit">Translate and check</button>
+        <button class="link" type="button" id="example">Load another example</button>
       </div>
-      <button id="go" type="submit">Translate and check</button>
-      <button class="link" type="button" id="example">Load another example</button>
-    </div>
-  </form>
+    </form>
+    <div id="out"></div>
+  </section>
 
-  <div id="out"></div>
+  <!-- ── Review (human translator) ─────────────────────────────────────── -->
+  <section id="view-review" hidden>
+    <form class="card" id="signin-form">
+      <h2>Reviewer sign-in</h2>
+      <p style="margin-top:0">Only approved medical translators can sign in to review flagged translations.</p>
+      <div class="grid2">
+        <div><label for="reviewer">Reviewer name</label><input id="reviewer" class="wide" placeholder="e.g. Ana Torres" required></div>
+        <div><label for="passcode">Passcode</label><input id="passcode" class="wide" type="password" autocomplete="off" required></div>
+      </div>
+      <div class="row">
+        <button id="signin" type="submit">Sign in</button>
+        <span id="signin-error" class="error"></span>
+      </div>
+      <p class="meta">Demo: one shared passcode. Production would use individual sign-in (see api/README.md, "Who can approve").</p>
+    </form>
+
+    <div id="review-workspace" hidden>
+      <div class="card">
+        <div class="summary">
+          <span>Signed in as <strong id="signed-in-name"></strong></span>
+          <button class="link" type="button" id="signout">Sign out</button>
+        </div>
+        <div class="row" style="margin-top:0">
+          <select id="status-filter">
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="revised">Revised</option>
+          </select>
+          <button id="load-reviews" class="secondary" type="button" title="Check for newly flagged sentences">Refresh</button>
+        </div>
+      </div>
+      <div id="reviews"></div>
+    </div>
+  </section>
+  <div class="toast" id="toast"></div>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const apiInput = $("api");
-apiInput.value = new URLSearchParams(location.search).get("api") || localStorage.getItem("cougleApi") || "";
-if (!apiInput.value) $("settings").open = true;
-apiInput.addEventListener("change", () => localStorage.setItem("cougleApi", apiInput.value.trim()));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const pct = (p) => `${Math.round((p ?? 0) * 100)}%`;
+const QUESTION = { critical: "critical error", dose_number: "dose / number", negation_action: "negation", drug_name: "drug name", omission: "omission" };
 
+// ---- settings ----------------------------------------------------------------------------
+const apiInput = $("api");
+apiInput.value = (new URLSearchParams(location.search).get("api") || localStorage.getItem("cougleApi") || "").replace(/\/translate\/?$/, "");
+if (!apiInput.value) $("settings").open = true;
+apiInput.addEventListener("change", () => localStorage.setItem("cougleApi", apiBase()));
+function apiBase() { return apiInput.value.trim().replace(/\/+$/, "").replace(/\/translate$/, ""); }
+function requireApi() { if (apiBase()) return true; $("settings").open = true; apiInput.focus(); return false; }
+
+$("reviewer").value = localStorage.getItem("cougleReviewer") || "";
+// The passcode lives only for this browser tab (sessionStorage), never in localStorage.
+$("passcode").value = sessionStorage.getItem("couglePasscode") || "";
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2500); }
+
+async function api(path, { method = "GET", body, reviewer = false } = {}) {
+  const headers = { "content-type": "application/json" };
+  if (reviewer) headers["x-reviewer-passcode"] = $("passcode").value;
+  const res = await fetch(apiBase() + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) { const err = new Error(data.error || data.message || `HTTP ${res.status}`); err.status = res.status; throw err; }
+  return data;
+}
+
+// ---- tabs --------------------------------------------------------------------------------
+document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => show(tab.dataset.view)));
+function show(view) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === view));
+  $("view-translate").hidden = view !== "translate";
+  $("view-review").hidden = view !== "review";
+  if (view === "review" && signedIn()) loadReviews();
+}
+
+// ---- translate ---------------------------------------------------------------------------
 $("example").addEventListener("click", () => {
   $("text").value = "Take 2.5 mg of warfarin once a day.\nDo not take aspirin or ibuprofen with this medicine.";
 });
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const badge = (v) => `<span class="badge ${v === "pass" ? "pass" : "review"}">${v === "pass" ? "Pass" : "Needs review"}</span>`;
 
-function render(r) {
-  const rows = r.sentences.map((s) => {
-    const j = s.judge
-      ? `${Math.round(s.judge.probability * 100)}%${s.judge.error_kind && s.judge.error_kind !== "none" ? ` · ${esc(s.judge.error_kind)}` : ""}`
-      : "unavailable";
-    return `<tr>
+function judgeText(s) {
+  if (!s.judge) return "rule checks only";
+  const j = s.judge;
+  if (!j.flagged) return `judge ${esc(j.prompt_version)}: no error (${pct(j.probabilities.critical)})`;
+  const qs = j.flagged_questions.filter((q) => q !== "critical");
+  return `judge ${esc(j.prompt_version)}: ` + (qs.length ? qs : ["critical"]).map((q) => `${esc(QUESTION[q] || q)} ${pct(j.probabilities[q])}`).join(", ");
+}
+
+function renderTranslation(r) {
+  const rows = r.sentences.map((s) => `<tr>
       <td>${esc(s.source)}</td>
       <td>${esc(s.translation)}</td>
-      <td>${badge(s.verdict)}<div class="meta">judge: ${j}</div></td>
-      <td class="reasons">${s.reasons.map(esc).join("<br>")}</td>
-    </tr>`;
-  }).join("");
+      <td>${badge(s.verdict)}<div class="meta">${judgeText(s)}</div></td>
+      <td>${s.reasons.length ? `<ul class="reasons">${s.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</td>
+    </tr>`).join("");
+  const fallback = r.judge_status === "ok" ? "" :
+    `<div class="warn">Decision model ${r.judge_status === "partial" ? "stopped answering partway" : "unavailable"}: sentences without a judge answer were checked by rules only.</div>`;
+  const queued = r.review_ids.length
+    ? ` · ${r.review_ids.length} sentence${r.review_ids.length > 1 ? "s" : ""} sent to a human reviewer <button class="link" type="button" onclick="show('review')">open review queue</button>` : "";
   $("out").innerHTML = `
     <div class="card">
-      <div class="summary">
-        ${badge(r.verdict)}
-        <span class="meta">prompt ${esc(r.prompt_version)} · ${esc(r.judge)} · ${Math.round(r.latency_ms)} ms
-          ${r.review_queued ? " · sent to the human review queue" : ""}</span>
-      </div>
+      ${fallback}
+      <div class="summary">${badge(r.verdict)}
+        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${queued}</span></div>
       <label>Translation</label>
       <pre>${esc(r.translation)}</pre>
     </div>
-    <div class="card">
-      <table>
-        <thead><tr><th>English</th><th>Translation</th><th>Verdict</th><th>Why</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
+    <div class="card"><table>
+      <thead><tr><th>English</th><th>Translation</th><th>Verdict</th><th>Why</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
 }
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const url = apiInput.value.trim();
-  if (!url) { $("settings").open = true; apiInput.focus(); return; }
-  localStorage.setItem("cougleApi", url);
-  $("go").disabled = true; $("go").textContent = "Translating…";
-  $("out").innerHTML = "";
+  if (!requireApi()) return;
+  $("go").disabled = true; $("go").textContent = "Translating…"; $("out").innerHTML = "";
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: $("text").value, target_lang: $("lang").value }),
-    });
-    const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-    if (!res.ok) throw new Error(body.error || body.message || `HTTP ${res.status}`);
-    render(body);
+    renderTranslation(await api("/translate", { method: "POST", body: { text: $("text").value, target_lang: $("lang").value } }));
   } catch (err) {
     $("out").innerHTML = `<div class="card error">${esc(err.message)}</div>`;
   } finally {
     $("go").disabled = false; $("go").textContent = "Translate and check";
+  }
+});
+
+// ---- review ------------------------------------------------------------------------------
+// ---- reviewer sign-in ---------------------------------------------------------------------
+const signedIn = () => !$("review-workspace").hidden;
+
+function enterWorkspace() {
+  $("signed-in-name").textContent = $("reviewer").value.trim();
+  $("signin-form").hidden = true;
+  $("review-workspace").hidden = false;
+}
+
+function signOut(message = "") {
+  sessionStorage.removeItem("couglePasscode");
+  $("passcode").value = "";
+  $("reviews").innerHTML = "";
+  $("pending-count").hidden = true;
+  $("review-workspace").hidden = true;
+  $("signin-form").hidden = false;
+  $("signin-error").textContent = message;
+}
+
+// Sign in = ask the server for the pending list with this passcode; a 401 means it's wrong.
+$("signin-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!requireApi()) return;
+  $("signin-error").textContent = "";
+  $("signin").disabled = true; $("signin").textContent = "Signing in…";
+  try {
+    await api("/reviews?status=pending", { reviewer: true });
+    localStorage.setItem("cougleReviewer", $("reviewer").value.trim());
+    sessionStorage.setItem("couglePasscode", $("passcode").value);
+    enterWorkspace();
+    $("status-filter").value = "pending";
+    loadReviews();
+  } catch (err) {
+    $("signin-error").textContent = err.status === 401 ? "Invalid sign-in." : err.message;
+  } finally {
+    $("signin").disabled = false; $("signin").textContent = "Sign in";
+  }
+});
+$("signout").addEventListener("click", () => signOut());
+if ($("passcode").value && $("reviewer").value) enterWorkspace();  // same tab, already signed in
+
+$("load-reviews").addEventListener("click", loadReviews);
+$("status-filter").addEventListener("change", loadReviews);
+
+function contextHtml(item) {
+  return (item.context || []).map((s, i) => i === item.sentence_index ? `<mark>${esc(s)}</mark>` : esc(s)).join(" ");
+}
+
+function judgeChips(item) {
+  const j = item.judge;
+  if (!j) return `<span class="tag">judge: unavailable (rules only)</span>`;
+  return Object.entries(j.probabilities || {}).sort((a, b) => b[1] - a[1])
+    .map(([q, p]) => `<span class="tag" title="${esc(q)}">${esc(QUESTION[q] || q)} ${pct(p)}</span>`).join("");
+}
+
+function pendingCard(item) {
+  const id = esc(item.review_id);
+  return `<div class="card" id="r-${id}">
+    <div class="summary"><span class="badge review">Needs review</span>
+      <span class="meta">flagged by ${esc(item.flag_source)} · prompt ${esc(item.prompt_version)} · ${esc(new Date(item.created_at).toLocaleString())}</span></div>
+    <div class="grid2">
+      <div><label>English</label><pre>${esc(item.source)}</pre></div>
+      <div><label>Machine translation</label><pre>${esc(item.machine_translation)}</pre></div>
+    </div>
+    <ul class="reasons">${(item.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <div style="margin:8px 0">${judgeChips(item)}</div>
+    <details><summary>Whole note</summary><p class="context">${contextHtml(item)}</p></details>
+    <label for="rev-${id}" style="margin-top:12px">Your translation (edit to revise)</label>
+    <textarea class="small" id="rev-${id}" data-original="${esc(item.machine_translation)}">${esc(item.machine_translation)}</textarea>
+    <div class="row">
+      <button class="approve" type="button" data-act="approve" data-id="${id}">Approve as is</button>
+      <button type="button" data-act="revise" data-id="${id}" disabled>Save revision</button>
+    </div>
+  </div>`;
+}
+
+function decidedCard(item) {
+  const changed = item.status === "revised";
+  return `<div class="card">
+    <div class="summary"><span class="badge ${changed ? "review" : "pass"}">${changed ? "Revised" : "Approved"}</span>
+      <span class="meta">by ${esc(item.reviewer)} · ${esc(new Date(item.decided_at).toLocaleString())} · flagged by ${esc(item.flag_source)} · prompt ${esc(item.prompt_version)}</span></div>
+    <div class="grid2">
+      <div><label>English</label><pre>${esc(item.source)}</pre></div>
+      <div><label>${changed ? "Reviewer's translation" : "Approved translation"}</label><pre>${esc(item.final_translation)}</pre></div>
+    </div>
+    ${changed ? `<p class="meta">Machine translation was: ${esc(item.machine_translation)}</p>` : ""}
+  </div>`;
+}
+
+async function loadReviews() {
+  if (!requireApi()) return;
+  const status = $("status-filter").value;
+  $("reviews").innerHTML = `<div class="card meta">Loading…</div>`;
+  try {
+    const data = await api(`/reviews?status=${encodeURIComponent(status)}`, { reviewer: true });
+    if (status === "pending") { const c = $("pending-count"); c.textContent = data.count; c.hidden = !data.count; }
+    $("reviews").innerHTML = data.items.length
+      ? data.items.map(status === "pending" ? pendingCard : decidedCard).join("")
+      : `<div class="card meta">Nothing ${esc(status)}.</div>`;
+  } catch (err) {
+    if (err.status === 401) return signOut("Your passcode is no longer valid. Sign in again.");
+    $("reviews").innerHTML = `<div class="card error">${esc(err.message)}</div>`;
+  }
+}
+
+$("reviews").addEventListener("input", (e) => {
+  if (e.target.tagName !== "TEXTAREA") return;
+  const card = e.target.closest(".card");
+  const changed = e.target.value.trim() !== e.target.dataset.original.trim();
+  card.querySelector('[data-act="revise"]').disabled = !changed || !e.target.value.trim();
+  card.querySelector('[data-act="approve"]').disabled = changed;
+});
+
+$("reviews").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.dataset.id, action = btn.dataset.act;
+  const body = { action, reviewer: $("signed-in-name").textContent || "reviewer" };
+  if (action === "revise") body.translation = $(`rev-${id}`).value;
+  btn.closest(".card").querySelectorAll("button").forEach((b) => (b.disabled = true));
+  try {
+    await api(`/reviews/${encodeURIComponent(id)}`, { method: "POST", body, reviewer: true });
+    $(`r-${id}`).remove();
+    const c = $("pending-count"); c.textContent = Math.max(0, Number(c.textContent) - 1); c.hidden = c.textContent === "0";
+    if (!$("reviews").children.length) $("reviews").innerHTML = `<div class="card meta">Nothing pending.</div>`;
+    toast(action === "approve" ? "Approved" : "Revision saved");
+  } catch (err) {
+    if (err.status === 401) return signOut("Your passcode is no longer valid. Sign in again.");
+    toast(err.message);
+    btn.closest(".card").querySelectorAll("button").forEach((b) => (b.disabled = false));
   }
 });
 </script>

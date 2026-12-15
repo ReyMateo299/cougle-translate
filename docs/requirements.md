@@ -34,7 +34,7 @@ How our design meets each item: [architecture/README.md](architecture/README.md)
 - [ ] Feature Store or Vector Store ("Vector Database" on the class slide)
 - [ ] Model monitoring
 - [ ] API Gateway
-- [ ] Multiple AWS accounts to separate dev, test and prod (class slide only). **To be confirmed:** asked Dr. T
+- Multiple AWS accounts to separate dev, test and prod (class slide only). **Not required:** confirmed by Dr. T (Dec 15). We use one account
 - [ ] At least one "unique" service or approach that extends class experience
 - [ ] Demonstration in a simple application with a UI, used as part of the final presentation
 
@@ -55,7 +55,7 @@ To the group GitHub (deck). The class slide says code goes in as a link to a **p
 
 | Topic | Deck | Class slide | What we do |
 |---|---|---|---|
-| Separate dev, test and prod AWS accounts | Not mentioned | Required | **To be confirmed** (asked Dr. T). We have one account |
+| Separate dev, test and prod AWS accounts | Not mentioned | Required | **Not required** (Dr. T confirmed Dec 15). We use one account |
 | Video length | 3-5 min | 2-5 min | 3-5 min |
 | Where code goes | Group GitHub | Public GitHub link or zip | Already met: the repo is public |
 
