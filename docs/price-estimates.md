@@ -10,28 +10,28 @@ Prices are **us-east-1, on-demand**, read from the AWS Price List API on Dec 15,
 |---|---|---|---|
 | Volume | Demo sessions, about 50 test requests | 3,000 notes a year | 150,000 notes a year |
 | GPU | Up a few hours a week | 2 instances, always on | 2 to 4 instances, always on |
-| **AWS per month** | **$27 to $55** | **$1,700 to $2,100** | **$2,200 to $4,700** |
-| **AWS per year** | | **$20,200 to $25,100** | **$26,800 to $56,400** |
-| **AWS per note** | | **$6.74 to $8.38** | **$0.18 to $0.38** |
+| **AWS per month** | **$27 to $70** | **$1,760 to $2,170** | **$5,990 to $8,450** |
+| **AWS per year** | | **$21,100 to $26,000** | **$71,800 to $101,400** |
+| **AWS per note** | | **$7.04 to $8.68** | **$0.48 to $0.68** |
 | Human review of flagged sentences, per year | none (no real users) | $7,500 to $22,500 | $375,000 to $1,125,000 |
 
 The low end of each range is the cheaper `ml.g6.xlarge` GPU, the high end the `ml.g5.xlarge` we used on Dec 15 (g6 had no capacity). A "note" is a 500-word discharge note.
 
 Three things stand out:
 
-1. **The GPU is the bill.** For one hospital it is about 98% of the AWS cost. The model only works 7 hours a year for 3,000 notes (0.04% of the two always-on instances), so we pay for availability, not work.
-2. **The GPU is a fixed cost, so cost per note falls fast with volume.** At 50 hospitals the same two instances serve 50 times the notes: $8 a note becomes about $0.20.
-3. **At scale, people cost far more than AWS.** Human review of flagged sentences is $375,000 or more a year at 50 hospitals, roughly 7 to 40 times the AWS bill.
+1. **The GPU is the bill, for one hospital.** It is about 94% of the AWS cost. The model only works 7 hours a year for 3,000 notes (0.04% of the two always-on instances), so we pay for availability, not work.
+2. **The GPU is a fixed cost, so cost per note falls fast with volume.** At 50 hospitals the same two instances serve 50 times the notes, so the GPU share falls to $0.13 to $0.16 a note. What is left grows with volume: clinical NER (Amazon Comprehend Medical) costs about $0.30 a note, more than six times the Translate charge for the same note, and at 50 hospitals it is the largest AWS line ($45,000 a year).
+3. **At scale, people cost far more than AWS.** Human review of flagged sentences is $375,000 or more a year at 50 hospitals, roughly 4 to 16 times the AWS bill.
 
 ## The cost per note against human translation
 
 | Per 500-word note | Cost |
 |---|---|
 | Human translation of the whole note | **$40 to $75** at published rates of $0.08 to $0.15 a word. Vendors often charge a minimum (one lists $50), and broader budgeting guidance runs up to $0.35 a word, or $175 a note |
-| This system, one hospital | AWS $6.74 to $8.38, plus human review $2.50 to $7.50: **$9 to $16** |
-| This system, 50 hospitals | AWS $0.18 to $0.38, plus human review $2.50 to $7.50: **$3 to $8** |
+| This system, one hospital | AWS $7.04 to $8.68, plus human review $2.50 to $7.50: **$10 to $16** |
+| This system, 50 hospitals | AWS $0.48 to $0.68, plus human review $2.50 to $7.50: **$3 to $8** |
 
-Roughly **60% to 90% cheaper** for one hospital and **80% to 96%** at 50 hospitals. This is a cost comparison only. It leaves out building and validating the system, who is liable for an error and the engineering to run it. The human rate is indicative: it comes from vendor and marketplace list prices, not a survey.
+Roughly **60% to 87% cheaper** for one hospital and **80% to 96%** at 50 hospitals. This is a cost comparison only. It leaves out building and validating the system, who is liable for an error and the engineering to run it. The human rate is indicative: it comes from vendor and marketplace list prices, not a survey.
 
 ## Prices used
 
@@ -40,6 +40,7 @@ Roughly **60% to 90% cheaper** for one hospital and **80% to 96%** at 50 hospita
 | SageMaker hosting `ml.g5.xlarge` | $1.408 an hour | AWS Price List API |
 | SageMaker hosting `ml.g6.xlarge` | $1.1267 an hour | AWS Price List API |
 | Amazon Translate | $0.000015 a character ($15 per million), on the source text | AWS Price List API |
+| Amazon Comprehend Medical, `DetectEntitiesV2` (clinical NER) | $0.01 per 100-character unit for the first 1 million units a month; $0.005 for the next million; $0.001 above 2 million | AWS Price List API (`DetectEntities-Sync`). Tiers assumed to be counted monthly |
 | Lambda | $0.20 per million requests; $0.0000166667 per GB-second | AWS Price List API |
 | API Gateway HTTP API | $1.00 per million requests | AWS Price List API |
 | DynamoDB on demand | $0.625 per million write units; $0.125 per million read units | AWS Price List API |
@@ -64,6 +65,7 @@ Roughly **60% to 90% cheaper** for one hospital and **80% to 96%** at 50 hospita
 | Characters in a note | 3,000 | Assumed: 6 a word including spaces |
 | Lambda time per note | 15 seconds at 512 MB | Assumed. The deployed Lambda has 256 MB; the difference is about $0.00006 a note |
 | Requests per note | 2 | `/translate` accepts at most 15 sentences, so a 500-word note (about 30 sentences) is sent as 2 requests. Cost is unchanged: Translate and the GPU charge per sentence, and a request costs a fraction of a cent. See the [scaling projection](scaling-projection.md) |
+| Clinical NER | 30 units ($0.30) a note | Assumed: the 3,000-character note in 100-character units, one batched call per request so the per-request minimum is not hit. **No reuse from the translation memory is counted**, so it errs high. 50 hospitals use about 375,000 units a month, inside the first price tier |
 | GPU hours | Full uptime, **idle time included** | Rule from the rehearsal |
 | Human review of one note | $2.50 to $7.50 | Assumed. Low: about 5 minutes at $30 an hour. High: the 47 flagged words at $0.15 a word |
 | Peak capacity at 50 hospitals | 2 to 4 instances | Assumed. The work needs under 2% of two instances, so this is for availability and bursts |
@@ -77,7 +79,7 @@ A flagged sentence is the only part a person touches, which is why review is far
 | GPU, rehearsal window, 3 hours on `ml.g5.xlarge` | about $4.22 |
 | GPU, presentation, assumed 3 hours | about $4.22 |
 | GPU, Andrew's earlier live test, 0.6 hours | about $0.70 |
-| About 50 test notes of 500 words | about $2.26 ($0.045 each, almost all Amazon Translate) |
+| About 50 test notes of 500 words | about $2.26 for Amazon Translate ($0.045 each), plus up to about $15 for clinical NER ($0.30 each) if they all go through it. Real test requests were shorter, so this errs high |
 | CloudWatch metrics and alarms | up to $28 a month if they stay active all month. The pricing page does not say whether idle metrics are prorated by the hour, so budget the high number |
 | Everything else (Lambda, API Gateway, DynamoDB, S3, S3 Vectors, Step Functions, Glue, Haiku and Titan in the revision loop, SNS) | cents |
 
@@ -93,9 +95,10 @@ If we kept demo sessions at about 4 GPU hours a week, that is about **$24 a mont
 |---|---|---|
 | GPU, 2 instances, 17,520 instance-hours | $19,740 (g6) to $24,668 (g5) | $1,645 to $2,056 |
 | Amazon Translate, 9 million characters | $135 | $11 |
+| Clinical NER, Amazon Comprehend Medical, 90,000 units | $900 | $75 |
 | Lambda, API Gateway, DynamoDB, S3, S3 Vectors, Step Functions, Bedrock | under $10 | under $1 |
 | CloudWatch (metrics, alarms, dashboards) | $336 | $28 |
-| **AWS total** | **$20,211 to $25,140** | **$1,684 to $2,095** |
+| **AWS total** | **$21,111 to $26,040** | **$1,759 to $2,170** |
 | Human review, about 3 flagged sentences a note | $7,500 to $22,500 | $625 to $1,875 |
 
 Because the GPU is idle almost all the time, the cheapest fixes are a single instance when no failover is needed, a GPU that runs only in clinic hours, or asynchronous batch inference. Each changes the design, so none is assumed here.
@@ -109,12 +112,13 @@ Because the GPU is idle almost all the time, the cheapest fixes are a single ins
 | GPU, 2 instances | $19,740 to $24,668 | $1,645 to $2,056 |
 | GPU, 4 instances (peak capacity) | $39,480 to $49,336 | $3,290 to $4,111 |
 | Amazon Translate, 450 million characters | $6,750 | $563 |
+| Clinical NER, Amazon Comprehend Medical, 4.5 million units | $45,000 | $3,750 |
 | Lambda, API Gateway, DynamoDB, S3, S3 Vectors, Step Functions, Bedrock | under $200 | under $20 |
 | CloudWatch | $336 | $28 |
-| **AWS total** | **$26,846 (2 g6) to $56,443 (4 g5)** | **$2,237 to $4,704** |
+| **AWS total** | **$71,846 (2 g6) to $101,443 (4 g5)** | **$5,987 to $8,454** |
 | Human review | $375,000 to $1,125,000 | $31,250 to $93,750 |
 
-Translate is the biggest AWS line after the GPU, and the only one that grows with volume. CloudWatch does not grow with traffic: it follows the number of prompt versions (about $12 a month for each new one, see [`monitoring.md`](monitoring.md#cost)). The translation memory should lower Translate, judge and review costs as it fills, but we measured too little to say by how much.
+Clinical NER is the biggest AWS line at this size: $45,000 a year, more than two GPU instances, and almost 7 times Translate. Translate and NER are the only lines that grow with volume. NER can be turned off (`ner_enabled = false`), which saves $0.30 a note but removes the drug-name and dose-unit checks, so it is a safety trade, not just a cost one. CloudWatch does not grow with traffic: it follows the number of prompt versions (about $12 a month for each new one, see [`monitoring.md`](monitoring.md#cost)). The translation memory should lower Translate, judge and review costs as it fills, but we measured too little to say by how much.
 
 ## What the estimate leaves out
 
@@ -133,7 +137,7 @@ The class asks for an estimate in the [AWS Pricing Calculator](https://calculato
 | One hospital, `ml.g5.xlarge` | **$2,099.05** | [calculator.aws/#/estimate?id=6becaad32ea05a8aae5ecf32f1661bc92d43a9d6](https://calculator.aws/#/estimate?id=6becaad32ea05a8aae5ecf32f1661bc92d43a9d6) |
 | One hospital, `ml.g6.xlarge` | **$1,688.35** | [calculator.aws/#/estimate?id=654ab00bb2882b58f6c601d08dcba52585973363](https://calculator.aws/#/estimate?id=654ab00bb2882b58f6c601d08dcba52585973363) |
 
-These match this document's model within 1% ($2,095 and $1,684 a month in [scenario B](#b-one-hospital-in-production)). Anyone with a link can open it. **The links expire after one year**, so rebuild from the table below if they stop working.
+They were built **before clinical NER was added**, so they leave out Comprehend Medical ($75 a month for one hospital). With it, they are about $2,174 and $1,763, within 1% of this document's model ($2,170 and $1,759 a month in [scenario B](#b-one-hospital-in-production)). Anyone with a link can open it. **The links expire after one year**, so rebuild from the table below if they stop working.
 
 | Service | Input | g5 estimate, monthly |
 |---|---|---|
@@ -152,4 +156,4 @@ Where the calculator differs from the model:
 - **SageMaker hours:** the calculator only takes whole days, so 730 hours is entered as 23.548 hours a day for 31 days.
 - **Bedrock tokens:** entered as 100,800 input and 30,600 output tokens, the closest whole numbers per request it allowed. It uses the calculator's default routing (Global for Haiku, cross-region for Titan). Titan costs under $0.01.
 - **Free tier:** Lambda and API Gateway show $0.00 because the calculator includes the free tier by default.
-- **Not in the calculator:** S3 Vectors and Step Functions, which are cents at this scale.
+- **Not in the calculator:** S3 Vectors and Step Functions, which are cents at this scale, and Amazon Comprehend Medical ($75 a month for one hospital, 90,000 units at $0.01).
