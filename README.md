@@ -37,6 +37,7 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | Demo script | [docs/demo-script.md](docs/demo-script.md) |
 | Abstract | [docs/abstract.md](docs/abstract.md) |
 | Explainer video (3 to 5 min) | **TODO: add the link to the final video here** |
+| Prompt pipeline demo video (about 1:45, no narration) | [Watch on Google Drive](https://drive.google.com/file/d/1ZSg7gl5uu32uCM77ygFlf0XpCwATzta4/view?usp=sharing) |
 | Presentation slides | **TODO: add the link to the final slides here** |
 | Requirements and status | [docs/requirements.md](docs/requirements.md), [docs/submission-checklist.md](docs/submission-checklist.md) |
 

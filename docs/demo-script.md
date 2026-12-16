@@ -36,6 +36,8 @@ Rehearsed on Dec 15 with 61/60/51/50. If the 62 and 52 sentences behave differen
 
 ## Part 2. Recorded clip A: a bad prompt is repaired, and a person approves the fix (about 90 s)
 
+The same footage, with title and stage labels, is the standalone [prompt pipeline demo video](https://drive.google.com/file/d/1ZSg7gl5uu32uCM77ygFlf0XpCwATzta4/view?usp=sharing) (about 1:45, no narration), also used in the slides.
+
 **Say first.** "We do not retrain the judge. What we version is its prompt: the questions it is asked and the threshold for each. A prompt version is our model version."
 
 What the clip shows, in order:
