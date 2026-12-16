@@ -1,6 +1,6 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (afternoon), after #26 to #32 merged.
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (afternoon), after #26 to #33 merged.
 
 ## Required deliverables
 
@@ -11,7 +11,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | Price estimates | [price-estimates.md](price-estimates.md), `scripts/price_model.py` | Done (#20; NER cost added in #22, approved by Santiago) |
 | Code, structured and documented | this public repo | Done. CI green on `main` |
 | Demo script | [demo-script.md](demo-script.md) | Done (#23; matched to the live demo slide in #31) |
-| Abstract (half page) | [abstract.md](abstract.md) | **Waiting on Suzana** (corrected draft sent) |
+| Abstract (half page) | [abstract.md](abstract.md) | Done (#33, approved by Suzana) |
 | Video, 3 to 5 min, for a CS student who has not taken ML | Google Drive (link goes in the README table) | Edited (4:26), voiced, on Drive; linked in the README (#27) |
 | Prompt pipeline demo video (about 1:45, no narration) | Google Drive, linked in the README (#27) | Done. Goes in the slides |
 | Presentation (slides) | Google Slides, linked in the README (#27) | In progress |
@@ -47,7 +47,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | #30 | Evaluation on 20 synthetic notes (Suzana) | **Merged** |
 | #31 | Demo script matched to the live demo slide | **Merged** |
 | #32 | README saying the evaluation data is synthetic | **Merged** |
-| (to open) | Abstract | After Suzana approves |
+| #33 | Abstract | **Merged** |
 | (this PR) | This checklist | Draft: keep open, merge at the end |
 
 ## To do before submitting
