@@ -1,16 +1,16 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 15, 2026 (night), after #25 merged.
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 15, 2026 (night), after #22, #23 and #25 merged.
 
 ## Required deliverables
 
 | Deliverable | Where | Status |
 |---|---|---|
 | Architecture diagram | [architecture/README.md](architecture/README.md), [architecture.svg](architecture/architecture.svg) | Done (#16) |
-| Scaling projection | [scaling-projection.md](scaling-projection.md) | Done (#21). Production diagram in #22 |
-| Price estimates | [price-estimates.md](price-estimates.md), `scripts/price_model.py` | Merged (#20). NER cost added in #22, **waiting on Santiago** |
+| Scaling projection | [scaling-projection.md](scaling-projection.md) | Done (#21, #22 adds the production diagram) |
+| Price estimates | [price-estimates.md](price-estimates.md), `scripts/price_model.py` | Done (#20; NER cost added in #22, approved by Santiago) |
 | Code, structured and documented | this public repo | Done. CI green on `main` |
-| Demo script | [demo-script.md](demo-script.md) | In review (#23). Merge after #22 |
+| Demo script | [demo-script.md](demo-script.md) | Done (#23) |
 | Abstract (half page) | [abstract.md](abstract.md) | **Waiting on Suzana** (corrected draft sent) |
 | Video, 3 to 5 min, for a CS student who has not taken ML | not in the repo | Clips A and C trimmed; B not yet trimmed. Voiceover by Suzana, then assemble |
 | Presentation (slides) | not in the repo | In progress |
@@ -33,8 +33,8 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 
 | PR | What | State |
 |---|---|---|
-| #22 | Production diagram, NER cost | Open, waiting on Santiago |
-| #23 | Demo script | Open, merge after #22 (links to its files) |
+| #22 | Production diagram, NER cost | **Merged** |
+| #23 | Demo script | **Merged** |
 | #25 | Doc fixes, handoff refresh, unused Terraform modules removed | **Merged** |
 | #3 | Old project Gantt chart | Open. Matt is asking Andrew whether to merge or close |
 | (to open) | Abstract | After Suzana approves |
