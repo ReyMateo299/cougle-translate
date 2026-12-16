@@ -11,7 +11,7 @@ How it works: [architecture](architecture/README.md). Costs: [price estimates](p
 | At least 45 min before 3 pm | Bring up the decision model GPU: `cd cdk && TEAM_ACCOUNT_ID=480747229391 npx cdk deploy cougle-translate-dev-decider-endpoint -c instance_type=ml.g5.xlarge --require-approval never --output cdk.out.endpoint`. If capacity fails, retry or try `ml.g6.xlarge`. Never run two `cdk` commands at once | **About $1.41 an hour** on `ml.g5.xlarge`, about $34 a day if left up. It starts taking 7 to 30 min |
 | After it is `InService` | Set `decision_model_expected = true` in the dev `terraform.tfvars` and apply, so the outage alarm is armed | cents |
 | 10 min before | Start the page: `python3 -m http.server 8000 --bind 127.0.0.1 --directory ui`, then open `http://localhost:8000/index.html?api=https://7m33gncs78.execute-api.us-east-1.amazonaws.com`. Choose **Spanish**. In the **Review** tab, enter the reviewer passcode before the audience arrives, and keep it off the screen | Each translated note uses Amazon Translate and Comprehend Medical NER (about $0.35 for a 3,000-character note) |
-| 5 min before | Queue the two clips (A and B). Check that the live prompt version is v4 | none |
+| 5 min before | Queue the two clips (A and B). Check that the live prompt version is v4. Do a dry run with the **alternate** sentence (63, backup table below) and the clean sentence from step 1, so the judge is warm and you know v4 flags "Mantenga…" and passes the clean one. Leave 62 and 52 for the audience. Do **not** use 50, 51, 59, 60 or 61: they are already in the translation memory from rehearsal and would come back **Reviewer-verified** with no flag | a few cents |
 | After the talk | Destroy the GPU: `cd cdk && TEAM_ACCOUNT_ID=480747229391 npx cdk destroy cougle-translate-dev-decider-endpoint --force`, then `bash ../scripts/decider-down.sh`, which must say nothing is billing | stops the hourly charge |
 
 If the GPU is not up by 3 pm, play the recorded UI clip (C) instead of Part 1, and say so.
@@ -22,13 +22,16 @@ If the GPU is not up by 3 pm, play the recorded UI clip (C) instead of Part 1, a
 
 | Step | Do | What the audience should see | Say |
 |---|---|---|---|
-| 1 | In **Translate**, paste `Hold your metoprolol if your heart rate is below 62.` and submit | A Spanish draft. In the rehearsal, Amazon Translate gave "**Mantenga**…" (keep taking it), which reverses "hold". The decision model flagged it (about 77% to 80%, "clinically significant error"). The sentence is marked **Needs review**. Chips under the sentence show the drug and dose that Comprehend Medical found | "Translate got a word wrong in a way that spells and numbers do not reveal. Our checks on numbers and drug names passed it. The second model, the judge, caught it." |
-| 2 | Open **Review** | The flagged sentence, the reasons, and the whole note for context | "Only sentences that fail a check go to a person. Everything else passes." |
-| 3 | Click the item, enter a reviewer name, paste `Suspenda el metoprolol si su frecuencia cardíaca está por debajo de 62.` as **Your translation**, save | **Revision saved** | "The person fixes it. This decision is now a labeled example, and the verified sentence goes into the translation memory." |
-| 4 | Back in **Translate**, paste the same English sentence again | A **Reviewer-verified** badge. No Translate call, no judge call, no review | "Same sentence, so we reuse the human-checked translation." |
-| 5 | Paste `Hold your metoprolol if your heart rate is below 52.` | A fresh translation, not the verified one. If it is flagged, the review item shows **Similar past decision (reference only)** with the similarity score | "One number changed, so it is a new sentence. 62 and 52 look almost the same to the computer (similarity 0.987 in our rehearsal), but the doses differ. So we only reuse **exact** matches. Near matches are shown to the reviewer as a hint, never reused." |
+| 1 | **Pass a valid note.** In **Translate**, paste `Take one tablet with food in the morning.` and submit | A Spanish translation ("Tome un comprimido con comida por la mañana.") that **passes** with no flag and no review item. It passed in the Dec 15 rehearsal | "Most sentences are fine. They pass straight through, and nobody has to look at them." |
+| 2 | **Catch a dangerous translation.** Paste `Hold your metoprolol if your heart rate is below 62.` and submit | A Spanish draft. In the rehearsal, Amazon Translate gave "**Mantenga**…" (keep taking it), which reverses "hold". The decision model flagged it at **about 77%** ("clinically significant error"; 76% to 80% in rehearsal). The sentence is marked **Needs review**. Chips under the sentence show the drug and dose that Comprehend Medical found | "Translate got a word wrong in a way that spells and numbers do not reveal. Our checks on numbers and drug names passed it. The second model, the judge, caught it." |
+| 3 | Open **Review** | The flagged sentence, the reasons, and the whole note for context | "Only sentences that fail a check go to a person. Everything else passes." |
+| 4 | **Reviewer fixes it.** Click the item, enter a reviewer name, paste `Suspenda el metoprolol si su frecuencia cardíaca está por debajo de 62.` as **Your translation**, save | **Revision saved** | "The person fixes it. This decision is now a labeled example, and the verified sentence goes into the translation memory." |
+| 5 | **Resubmit.** Back in **Translate**, paste the same English sentence (62) again | A **Reviewer-verified** badge. No Translate call, no judge call, no review | "Same sentence, so we reuse the human-checked translation." |
+| 6 | Paste `Hold your metoprolol if your heart rate is below 52.` | A fresh translation, not the verified one. If it is flagged, the review item shows **Similar past decision (reference only)** with the similarity score | "One number changed, so it is a new sentence. 62 and 52 look almost the same to the computer (similarity 0.987 in our rehearsal), but the doses differ. So we only reuse **exact** matches. Near matches are shown to the reviewer as a hint, never reused." |
 
-Rehearsed on Dec 15 with 61/60/51/50. If the 62 and 52 sentences behave differently, say what the screen shows. The alternate pair is in the table of backups below.
+These steps match the live demo slide: 1 pass a valid note, 2 catch a dangerous translation, 3 reviewer fixes it, resubmit, **Reviewer-verified**.
+
+Rehearsed on Dec 15 with 61/60/51/50, and 59 once. Those five sentences are already verified in the translation memory, so the live demo uses **62 and 52, which have never been run**. The dry run above is the only check that v4 flags the 62 wording. If 62 or 52 behave differently, say what the screen shows and use the alternate pair in the backup table below.
 
 | Backup | English | Spanish revision |
 |---|---|---|
@@ -90,5 +93,7 @@ Be plain about the limits: [known limitations](architecture/README.md#known-limi
 |---|---|
 | GPU not up | Play the recorded UI clip. Say that the live path needs the GPU. If the audience asks, show that every new sentence still goes to review |
 | The 62 sentence translates correctly and is not flagged | Say so. Use the alternate pair (63), or the recorded clip. Do not claim a catch that did not happen |
+| The clean sentence in step 1 is flagged | Say so: about 1 in 10 clean sentences is flagged (9.5% false alarms on test data), and a person would approve it. Then go on to step 2. Backup clean sentence: `Call your doctor if you have bleeding.` (passed in rehearsal) |
+| A sentence comes back **Reviewer-verified** the first time | It is already in the translation memory from rehearsal (50, 51, 59, 60, 61 are). Use a different number |
 | Page shows an error | Check the API URL in the page address, then the localhost server |
 | `cdk` hangs or errors | Never start a second `cdk` command. Wait, then retry |
