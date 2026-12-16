@@ -1,20 +1,22 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (morning), after #22, #23 and #25 merged; #26 and #27 open.
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (afternoon), after #26 to #31 merged; #32 open.
 
 ## Required deliverables
 
 | Deliverable | Where | Status |
 |---|---|---|
-| Architecture diagram | [architecture/README.md](architecture/README.md), [architecture.svg](architecture/architecture.svg) | Done (#16) |
+| Architecture diagram | [architecture/README.md](architecture/README.md), [architecture.drawio.svg](architecture/architecture.drawio.svg) | Done (#16; redrawn with official AWS icons in #29) |
 | Scaling projection | [scaling-projection.md](scaling-projection.md) | Done (#21, #22 adds the production diagram) |
 | Price estimates | [price-estimates.md](price-estimates.md), `scripts/price_model.py` | Done (#20; NER cost added in #22, approved by Santiago) |
 | Code, structured and documented | this public repo | Done. CI green on `main` |
-| Demo script | [demo-script.md](demo-script.md) | Done (#23) |
+| Demo script | [demo-script.md](demo-script.md) | Done (#23; matched to the live demo slide in #31) |
 | Abstract (half page) | [abstract.md](abstract.md) | **Waiting on Suzana** (corrected draft sent) |
 | Video, 3 to 5 min, for a CS student who has not taken ML | Google Drive (link goes in the README table) | Edited (4:26), voiced, on Drive; linked in the README (#27) |
 | Prompt pipeline demo video (about 1:45, no narration) | Google Drive, linked in the README (#27) | Done. Goes in the slides |
-| Presentation (slides) | not in the repo | In progress |
+| Presentation (slides) | Google Slides, linked in the README (#27) | In progress |
+| Grader guide (extra) | [grader-guide.md](grader-guide.md): each requirement mapped to its files | Done (#28) |
+| Evaluation on 20 synthetic notes (extra) | `data/processed/evaluation_gemini_20/` | Done (#30, Suzana). Marked synthetic in #32 |
 
 ## System requirements
 
@@ -37,9 +39,14 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | #22 | Production diagram, NER cost | **Merged** |
 | #23 | Demo script | **Merged** |
 | #25 | Doc fixes, handoff refresh, unused Terraform modules removed | **Merged** |
-| #3 | Old project Gantt chart | Open. Matt is asking Andrew whether to merge or close |
-| #26 | Decision-service open items, unauthenticated APIs documented | Open |
-| #27 | Video links in the README and demo script | Open, ready to merge |
+| #3 | Old project Gantt chart | **Closed** (Andrew agreed; the one needed doc change went into #26) |
+| #26 | Decision-service open items, unauthenticated APIs documented | **Merged** |
+| #27 | Video and slides links in the README | **Merged** |
+| #28 | Grader guide | **Merged** |
+| #29 | Architecture diagram redrawn in draw.io with AWS icons; old `architecture.svg` removed | **Merged** |
+| #30 | Evaluation on 20 synthetic notes (Suzana) | **Merged** |
+| #31 | Demo script matched to the live demo slide | **Merged** |
+| #32 | README saying the evaluation data is synthetic | Open |
 | (to open) | Abstract | After Suzana approves |
 | (this PR) | This checklist | Draft: keep open, merge at the end |
 
@@ -55,7 +62,10 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 - [x] Architecture "Known limitations": end-to-end bullet corrected (#25)
 - [x] `cdk/cdk.out.*` added to `.gitignore` (#25)
 - [x] [handoff.md](handoff.md) refreshed (#25)
-- [ ] Add the three open decision-service issues to the known limitations (`/judge` and `/decide` are unauthenticated; the revision loop does not read `labeled/human/`; the decision-service doc still says `/translate` calls `/judge` in one place), and send them to Andrew
+- [x] Decision-service issues: unauthenticated APIs added to the known limitations and the decision-service doc corrected (#26); Andrew agreed to leave the revision loop as is; PR #3 closed
+- [x] Architecture diagram redrawn with official AWS icons (#29)
+- [ ] Mark the Gemini evaluation data as synthetic (#32)
+- [ ] Dry run of the live demo with the GPU up: the 62 and 52 sentences and the clean sentence have not been run on v4 (#31)
 - [x] Unused `iam`, `vpc`, `sagemaker` Terraform modules removed (#25)
 - [ ] Optional: narrow the Glue managed policy; add a LICENSE
 
