@@ -10,7 +10,7 @@ COUGle Translate, CS 401R final project. This page maps every requirement in [re
 
 | Required item | Where to find it |
 |---|---|
-| Architecture diagram | [architecture/README.md](architecture/README.md) (Mermaid diagram plus component table and request flow). Standalone picture: [architecture/architecture.svg](architecture/architecture.svg) |
+| Architecture diagram | [architecture/README.md](architecture/README.md) (Mermaid diagram plus component table and request flow). Standalone picture: [architecture/architecture.drawio.svg](architecture/architecture.drawio.svg) |
 | Scaling projection (document only) | [scaling-projection.md](scaling-projection.md). Proposed production diagram: [architecture/production-architecture.svg](architecture/production-architecture.svg) |
 | Price estimates | [price-estimates.md](price-estimates.md). The calculator behind it: [../scripts/price_model.py](../scripts/price_model.py) |
 | Code, well structured and documented | This repository. Layout table in the [README](../README.md#repo-layout); each major folder has its own README (see [section 4](#4-code-map)) |
