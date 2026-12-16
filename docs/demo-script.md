@@ -67,7 +67,7 @@ What the clip shows:
 
 ## Part 4. One line each (about 2 min)
 
-- **Architecture.** Show [architecture.svg](architecture/architecture.svg): translate, judge, review, monitor.
+- **Architecture.** Show [architecture.drawio.svg](architecture/architecture.drawio.svg): translate, judge, review, monitor.
 - **Scaling.** Show [production-architecture.svg](architecture/production-architecture.svg). "At many hospitals the GPU needs a second zone, notes are worked in the background, each hospital signs in separately, and the people who review are the main cost."
 - **Cost.** "About $21,000 to $26,000 a year in AWS for one hospital, nearly all of it the always-on GPU. At 50 hospitals, clinical NER becomes the biggest AWS line. Human review costs more than AWS." See [price-estimates.md](price-estimates.md).
 

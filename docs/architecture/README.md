@@ -19,7 +19,7 @@ The decision model is not retrained (the instructor confirmed retraining isn't r
 
 ## Diagram
 
-Standalone version for slides: [architecture.svg](architecture.svg).
+Standalone version for slides, with official AWS icons: [architecture.drawio.svg](architecture.drawio.svg). To edit it, open the file in draw.io (desktop, the VS Code extension or app.diagrams.net): the diagram is stored inside the SVG.
 
 ```mermaid
 flowchart LR

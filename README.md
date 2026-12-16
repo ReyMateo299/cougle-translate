@@ -33,7 +33,7 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 
 | Deliverable | Where |
 |---|---|
-| Architecture diagram | [docs/architecture/README.md](docs/architecture/README.md), [architecture.svg](docs/architecture/architecture.svg) |
+| Architecture diagram | [docs/architecture/README.md](docs/architecture/README.md), [architecture.drawio.svg](docs/architecture/architecture.drawio.svg) |
 | Scaling projection and production diagram | [docs/scaling-projection.md](docs/scaling-projection.md), [production-architecture.svg](docs/architecture/production-architecture.svg) |
 | Price estimates | [docs/price-estimates.md](docs/price-estimates.md) |
 | Demo script | [docs/demo-script.md](docs/demo-script.md) |
