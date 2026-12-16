@@ -1,6 +1,6 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 15, 2026 (night), after #22, #23 and #25 merged.
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (morning), after #22, #23 and #25 merged; #26 and #27 open.
 
 ## Required deliverables
 
@@ -12,7 +12,8 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | Code, structured and documented | this public repo | Done. CI green on `main` |
 | Demo script | [demo-script.md](demo-script.md) | Done (#23) |
 | Abstract (half page) | [abstract.md](abstract.md) | **Waiting on Suzana** (corrected draft sent) |
-| Video, 3 to 5 min, for a CS student who has not taken ML | not in the repo | Clips A and C trimmed; B not yet trimmed. Voiceover by Suzana, then assemble |
+| Video, 3 to 5 min, for a CS student who has not taken ML | Google Drive (link goes in the README table) | Edited (4:26) and voiced. **Full share link still to add to the README** |
+| Prompt pipeline demo video (about 1:45, no narration) | Google Drive, linked in the README (#27) | Done. Goes in the slides |
 | Presentation (slides) | not in the repo | In progress |
 
 ## System requirements
@@ -37,14 +38,18 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | #23 | Demo script | **Merged** |
 | #25 | Doc fixes, handoff refresh, unused Terraform modules removed | **Merged** |
 | #3 | Old project Gantt chart | Open. Matt is asking Andrew whether to merge or close |
+| #26 | Decision-service open items, unauthenticated APIs documented | Open |
+| #27 | Video links in the README and demo script | Draft: waiting for the full video link |
 | (to open) | Abstract | After Suzana approves |
 | (this PR) | This checklist | Draft: keep open, merge at the end |
 
 ## To do before submitting
 
-- [ ] Trim video B; send A, B and C to Suzana; assemble and check it runs 3 to 5 min
+- [x] Trim A, B and C; assemble both videos; voiceover for the full video
 - [ ] Finish slides; export a PDF
-- [ ] Decide where the video and slides live (the course says the group GitHub, but a video file should not be committed). **Add the final video and slides links to the README "Project deliverables" table** (two `TODO` rows)
+- [x] Videos live on Google Drive, not in the repo (#27 adds the demo video link)
+- [ ] Add the full video link and the slides link to the README "Project deliverables" table (two `TODO` rows)
+- [ ] Put the prompt pipeline video in the slides
 - [x] README: replaced "Jev" and "leaning Amazon Translate"; added a "Project deliverables" table (#25)
 - [x] Architecture "Known limitations": end-to-end bullet corrected (#25)
 - [x] `cdk/cdk.out.*` added to `.gitignore` (#25)
