@@ -1,7 +1,7 @@
 # Final project requirements (CS 401R, Fall 2026)
 
 Condensed from two sources: the course deck `Final_Project_F26.pptx`, and a "Final Project" slide photographed in class (slide 4). Where they differ, both versions are given; see [Where the sources differ](#where-the-sources-differ).
-How our design meets each item: [architecture/README.md](architecture/README.md).
+How our design meets each item: [architecture/README.md](architecture/README.md#requirement-coverage).
 
 ## Overview
 
