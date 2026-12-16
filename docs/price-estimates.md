@@ -62,7 +62,8 @@ Roughly **60% to 90% cheaper** for one hospital and **80% to 96%** at 50 hospita
 | Translation memory | 1 hit, 2 writes, 0 errors | **Measured**, too small to estimate savings. **Not counted**: the estimate assumes no reuse, so it errs high |
 | Sentences in a 500-word note | 30 | Assumed from the EMEA median of 16.5 words a sentence (`data/README.md`) |
 | Characters in a note | 3,000 | Assumed: 6 a word including spaces |
-| Lambda time per note | 15 seconds at 512 MB | Assumed |
+| Lambda time per note | 15 seconds at 512 MB | Assumed. The deployed Lambda has 256 MB; the difference is about $0.00006 a note |
+| Requests per note | 2 | `/translate` accepts at most 15 sentences, so a 500-word note (about 30 sentences) is sent as 2 requests. Cost is unchanged: Translate and the GPU charge per sentence, and a request costs a fraction of a cent. See the [scaling projection](scaling-projection.md) |
 | GPU hours | Full uptime, **idle time included** | Rule from the rehearsal |
 | Human review of one note | $2.50 to $7.50 | Assumed. Low: about 5 minutes at $30 an hour. High: the 47 flagged words at $0.15 a word |
 | Peak capacity at 50 hospitals | 2 to 4 instances | Assumed. The work needs under 2% of two instances, so this is for availability and bursts |
