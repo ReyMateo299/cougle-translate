@@ -49,7 +49,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 - [ ] Finish slides; export a PDF
 - [x] Videos live on Google Drive, not in the repo (#27 adds the demo video link)
 - [x] Both video links in the README (#27)
-- [ ] Add the slides link to the README "Project deliverables" table (the last `TODO` row)
+- [x] Slides link in the README (#27)
 - [ ] Put the prompt pipeline video in the slides
 - [x] README: replaced "Jev" and "leaning Amazon Translate"; added a "Project deliverables" table (#25)
 - [x] Architecture "Known limitations": end-to-end bullet corrected (#25)
