@@ -195,11 +195,13 @@ Tested live in the team account, then fully torn down:
 - Endpoint time: about 0.6 hours (about $0.70).
 
 Not yet tested live: the LLM rewrite step inside the deployed loop (the LLM itself was tested
-directly), the alarm trigger (the API trigger was), and the Docker fallback for Lambda bundling.
+directly) and the Docker fallback for Lambda bundling. The alarm trigger was exercised on Dec 15: the
+flag-rate alarm was set to ALARM by hand and started a revision execution with input
+`{"trigger": "alarm"}`.
 
 Open items:
 
-- `/translate` calls `/judge` (Matthew).
+- Done: `/translate` calls `/judge` (Matthew), live on Dec 15.
 - Confirm or take over the alarms (Santiago).
 - Committed labeled set has no LLM-made rows yet; the next live session's rebuild adds them.
 
