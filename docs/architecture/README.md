@@ -9,8 +9,8 @@ What the code on `main` builds, as of Dec 15, 2026. One AWS account, `us-east-1`
 **What happens to a request, in plain words.**
 
 1. A clinician pastes English instructions into the demo page.
-2. The live API splits them into sentences and translates each one into Spanish with Amazon Translate.
-3. Each sentence gets two checks: fast **rule checks** (did a number change, did a "not" disappear, is the length odd?) and a **decision model** on a GPU that answers questions such as "Was any dose changed?" with a probability.
+2. The live API splits them into sentences, finds the drugs and doses in them (clinical **NER**, Amazon Comprehend Medical), and translates each sentence into Spanish with Amazon Translate.
+3. Each sentence gets two checks: fast **rule checks** (did a number change, did a "not" disappear, did a drug name or dose unit go missing, is the length odd?) and a **decision model** on a GPU that answers questions such as "Was any dose changed?" with a probability.
 4. Sentences that pass are returned. Sentences that fail either check are returned **marked for review** and put in a review queue.
 5. A human translator opens the Review tab and approves or corrects each flagged sentence. Every decision becomes a labeled example.
 6. Metrics and alarms watch the whole path. A separate **revision loop** scores the decision model's prompt on labeled data and proposes a better version, which a person must approve.
@@ -30,8 +30,9 @@ flowchart LR
 
   subgraph LIVE["Live API (Terraform)"]
     GW["API Gateway HTTP API<br/>POST /translate<br/>GET /reviews, POST /reviews/{id}"]
-    TL["Translate Lambda<br/>split, translate, rule checks"]
+    TL["Translate Lambda<br/>split, NER, translate, rule checks"]
     AT["Amazon Translate<br/>EN to ES"]
+    CM["Amazon Comprehend Medical<br/>clinical NER, once per request"]
     RTAB[("Review table<br/>DynamoDB")]
     RL["Reviews Lambda<br/>approve or revise"]
     PC["SSM: reviewer passcode<br/>(demo only)"]
@@ -72,6 +73,7 @@ flowchart LR
   RT --> GW
   GW --> TL
   GW --> RL
+  TL -- "drugs, doses" --> CM
   TL --> AT
   TL -- "POST /judge per sentence<br/>503: all new sentences to human review" --> JGW
   TL -- "flagged sentences" --> RTAB
@@ -101,7 +103,7 @@ flowchart LR
   classDef tf fill:#EFE6FA,stroke:#7B42BC,color:#111827
   classDef cdk fill:#FDE9D7,stroke:#C2570C,color:#111827
   classDef ext fill:#F3F4F6,stroke:#6B7280,color:#111827
-  class GW,TL,AT,RTAB,RL,PC,GLUE,DB,CW,AL,DASH,SNS tf
+  class GW,TL,AT,CM,RTAB,RL,PC,GLUE,DB,CW,AL,DASH,SNS tf
   class JGW,DL,EP,LIVEV,SB,MR,SF,BR,DA cdk
   class TT,RT,OPUS,PROMO ext
   class S3V,TITAN tf
@@ -116,7 +118,8 @@ flowchart LR
 |---|---|---|---|
 | Demo page | none (static HTML, `ui/index.html`) | n/a | Translate tab for clinicians, Review tab for translators |
 | Live API | API Gateway HTTP API | Terraform `live_api` | `POST /translate`, `GET /reviews`, `POST /reviews/{id}`; throttled (reviews: 2 requests/s) |
-| Translate Lambda (`api/handler.py`) | Lambda, Python 3.12 | Terraform `live_api` | Splits and normalizes sentences (max 15), translates, runs rule checks, calls `/judge`, creates review items, logs the request |
+| Translate Lambda (`api/handler.py`) | Lambda, Python 3.12 | Terraform `live_api` | Splits and normalizes sentences (max 15), checks translation memory, runs clinical NER, translates, runs rule checks, calls `/judge`, creates review items, logs the request |
+| Clinical NER (`models/ner/client.py`) | Amazon Comprehend Medical (`DetectEntitiesV2`) | Terraform `live_api` (switch `ner_enabled`, default on; one IAM policy, no other resources) | Finds medications, doses, conditions, procedures and anatomy in the English before translation, so the rule checks can verify that drug names and dose units survive. Pay per request, no hourly cost |
 | Translation | Amazon Translate | (managed) | English to Spanish, pretrained, used as is |
 | Review table | DynamoDB, on demand, point-in-time recovery | Terraform `live_api` | One item per flagged sentence; decided once (conditional update) |
 | Reviews Lambda (`api/reviews_handler.py`) | Lambda | Terraform `live_api` | Lists, approves, revises; writes labeled rows; checks the passcode |
@@ -138,14 +141,16 @@ flowchart LR
 
 1. **Input.** The page sends `POST /translate` with `{"text": ..., "target_lang": "es"}`. Bad input gets a 400. Spanish is the only target.
 2. **Split and normalize.** `api/text.py` splits the text into sentences (at most 15, because each one is one `/judge` call on one GPU) and applies the cleaner's light text fixes.
-3. **Translate.** Each sentence goes to Amazon Translate.
-4. **Rule checks.** `models/decision/checks.py`: numbers (decimal-aware), negation, present, length.
-5. **Decision model.** The Lambda sends `POST /judge` with the sentence, its translation and the rule-check results. The decision Lambda reads the live prompt version (SSM, then the prompt JSON in S3), asks the SageMaker endpoint each question, and returns `flagged` plus a probability per question.
-6. **Verdict.** A sentence **passes** if every rule check passes and `/judge` doesn't flag it; otherwise it goes to **review**.
+3. **Clinical NER.** Sentences not already answered from the translation memory (below) are sent together in one Comprehend Medical call (`models/ner/client.py`), which returns medications with their strength, dosage, frequency and duration, plus conditions, procedures and anatomy, above a confidence of 0.5. One call per request, not per sentence, keeps latency low and avoids Comprehend Medical's 100-character minimum charge for each sentence. The entities are shown as chips on the Translate and Review tabs.
+4. **Translate.** Each sentence goes to Amazon Translate.
+5. **Rule checks.** `models/decision/checks.py`: numbers (decimal-aware), negation, present, length. With NER on, two more checks: each **medication name** found in the English must still appear in the Spanish (exact or near spelling, since drug names are mostly kept), and each **dose unit** (`mg`, `mL` and so on) attached to a medication must still appear in its Spanish form, which catches "500 mg" becoming "500 g". A failed check adds a reason and sends the sentence to review.
+   - **Fallback:** if Comprehend Medical errors or the text is too long (20,000 bytes), the request is still translated, without the NER checks. The response says `ner_status: unavailable` and the page shows a warning. This is **not** fail-closed: the rule checks and the decision model still run, but nothing flags a missing drug name.
+6. **Decision model.** The Lambda sends `POST /judge` with the sentence, its translation and the rule-check results. The decision Lambda reads the live prompt version (SSM, then the prompt JSON in S3), asks the SageMaker endpoint each question, and returns `flagged` plus a probability per question.
+7. **Verdict.** A sentence **passes** if every rule check passes and `/judge` doesn't flag it; otherwise it goes to **review**.
    - **Fallback:** if `/judge` returns 503, times out (10 s) or has no URL configured, the system **fails closed**: every new machine translation it could not judge goes to **human review**, and the Lambda stops calling `/judge` for the rest of that request. The rule checks alone are not enough: in our live test they passed "Hold your metoprolol…" translated as "Mantenga…" (keep taking it), which only the decision model caught. Sentences reused from the translation memory were already verified by a person, so they still pass. The response says `judge_status: unavailable` and `prompt_version: rules-only`.
-7. **Review queue.** Each sentence sent to review becomes one item in the DynamoDB review table, with the whole note for context.
-8. **Record and measure.** The whole request is written to `s3://<data bucket>/monitoring/requests/date=.../<id>.json`, and metrics go to CloudWatch as log lines (Embedded Metric Format), by prompt version.
-9. **Human review.** A translator opens the Review tab with the passcode and either **approves** (the flag was a false alarm) or **revises** the Spanish. Each decision is written as labeled rows to `s3://<data bucket>/labeled/human/` in the decision service's format, and counted as `JudgeFalseAlarms` or `JudgeConfirmed`.
+8. **Review queue.** Each sentence sent to review becomes one item in the DynamoDB review table, with the whole note for context.
+9. **Record and measure.** The whole request is written to `s3://<data bucket>/monitoring/requests/date=.../<id>.json`, and metrics go to CloudWatch as log lines (Embedded Metric Format), by prompt version.
+10. **Human review.** A translator opens the Review tab with the passcode and either **approves** (the flag was a false alarm) or **revises** the Spanish. Each decision is written as labeled rows to `s3://<data bucket>/labeled/human/` in the decision service's format, and counted as `JudgeFalseAlarms` or `JudgeConfirmed`.
 
 **Translation memory (vector store).** After review, the verified sentence and its translation are embedded (Titan Text Embeddings V2) and stored in an S3 Vectors index. When a new sentence's normalized English **exactly** matches a verified one, the Lambda reuses the verified translation and skips Translate, `/judge` and review. For flagged sentences, the closest past decisions are attached to the review item **as reference only**. Near matches are never reused automatically: "5 mg" and "50 mg" embed almost the same.
 
@@ -165,7 +170,7 @@ Tested live on Dec 15: a deliberately mistuned version (recall 0.20) was retuned
 
 ## Monitoring
 
-**Live path (Terraform).** Namespace `COUGleTranslate/Live`, by `PromptVersion` and overall. Dashboard `COUGle-Translate-dev`. Alerts go to one SNS topic, with an optional email subscription.
+**Live path (Terraform).** Namespace `COUGleTranslate/Live`, by `PromptVersion` and overall. Dashboard `COUGle-Translate-dev`. Alerts go to one SNS topic, with an optional email subscription. Clinical NER adds `EntitiesDetected`, `NerErrors` and `NerLatencyMs` to the same namespace and the request record; there is no alarm on them yet.
 
 | Tier | Alert | Signal |
 |---|---|---|
@@ -194,7 +199,7 @@ Each "System must have" item in [requirements.md](../requirements.md).
 | Model monitoring | CloudWatch by prompt version: judge flag rate, rule disagreement, reviewer verdicts (`JudgeFalseAlarms`, `JudgeConfirmed`); tiered alarms; decision alarms start the revision loop | Built |
 | API Gateway | Two HTTP APIs: live (`/translate`, `/reviews`) and decision (`/judge`, `/prompts`) | Built |
 | Multiple AWS accounts (dev, test, prod) | Not required (Dr. T, Dec 15). One account | n/a |
-| At least one "unique" service or approach | A second model that judges the first (Strands Decider on a SageMaker GPU endpoint); prompt versions as model versions, rewritten by an LLM on Bedrock; human-in-the-loop review that produces labeled data; Amazon Translate; S3 Vectors translation memory with an exact-match-only safety rule | Built |
+| At least one "unique" service or approach | A second model that judges the first (Strands Decider on a SageMaker GPU endpoint); prompt versions as model versions, rewritten by an LLM on Bedrock; human-in-the-loop review that produces labeled data; Amazon Translate; S3 Vectors translation memory with an exact-match-only safety rule; clinical NER (Comprehend Medical) before translation to verify drug names and dose units | Built |
 | Demo in a simple application with a UI | `ui/index.html`: Translate tab and Review tab | Built |
 
 ## Known limitations
@@ -202,6 +207,8 @@ Each "System must have" item in [requirements.md](../requirements.md).
 - **Data isn't discharge notes.** EMEA is European Medicines Agency documentation (product information and patient leaflets). The 100-pair test set is in leaflet style, so results are in-domain, not proof the system works on real discharge instructions. Only made-up or public text goes through the system; request records and review items are kept.
 - **Demo passcode.** One shared reviewer passcode in SSM, with no individual identity or roles. Production needs individual sign-in (for example Amazon Cognito), roles and an audit trail; see [api/README.md](../../api/README.md#who-can-approve).
 - **GPU endpoint started per session.** It costs about $1.13 an hour and takes 7 to 30 minutes to start, so it is off between sessions. Then `/judge` returns 503 and every new translation goes to human review.
+- **NER checks only drugs and dose units.** Conditions, procedures and anatomy are extracted and shown but not verified. The checks run for Spanish only, rely on a list of dose units, and can miss a drug whose name Comprehend Medical does not recognize. They add reasons for review; they never pass a sentence on their own.
+- **NER costs money per character.** Comprehend Medical is billed per 100-character unit (about $0.01 each, from the AWS price list: check before relying on it), so a 3,000-character note is about $0.30, more than the Translate charge for the same note (about $0.05). It is batched once per request, and sentences reused from the translation memory skip it. Switch it off with `ner_enabled = false`.
 - **Spanish only.** `target_lang` must be `es`.
 - **15 sentences per request.** One `/judge` call per sentence on one GPU, within the API's 30-second limit.
 - **Reviewer labels don't reach the revision loop yet.** Reviews write to `labeled/human/` in the Terraform data bucket; the revision loop reads `labeled/{dev,test}.jsonl` from its own CDK bucket. Feeding one into the other is a change on the decision-service side.

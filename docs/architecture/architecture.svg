@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010">
 <!-- COUGle Translate as-built architecture. Hand-laid-out SVG.
-     The vector store is built (Terraform module vector_store). -->
+     The vector store is built (Terraform module vector_store).
+     Clinical NER (Amazon Comprehend Medical, PR #19) runs once per request, before translation. -->
 <title>COUGle Translate: as-built architecture</title>
 <style>
   .title { font: 700 22px Helvetica, Arial, sans-serif; fill: #111827; }
@@ -68,11 +69,15 @@
 <text x="360.0" y="351.5" class="t" text-anchor="middle">POST /reviews/{id}</text>
 <rect x="470" y="130" width="180" height="80" rx="8" class="b-tf"/>
 <text x="560.0" y="158.0" class="tb" text-anchor="middle">Translate Lambda</text>
-<text x="560.0" y="174.0" class="t" text-anchor="middle">split, translate,</text>
+<text x="560.0" y="174.0" class="t" text-anchor="middle">split, NER, translate,</text>
 <text x="560.0" y="190.0" class="t" text-anchor="middle">rule checks, ask /judge</text>
 <rect x="680" y="235" width="150" height="60" rx="8" class="b-tf"/>
 <text x="755.0" y="261.0" class="tb" text-anchor="middle">Amazon Translate</text>
 <text x="755.0" y="277.0" class="t" text-anchor="middle">English to Spanish</text>
+<rect x="680" y="325" width="150" height="70" rx="8" class="b-tf"/>
+<text x="755.0" y="351.0" class="tb" text-anchor="middle">Comprehend Medical</text>
+<text x="755.0" y="367.0" class="t" text-anchor="middle">clinical NER: drugs, doses,</text>
+<text x="755.0" y="381.0" class="t" text-anchor="middle">once per request</text>
 <rect x="490" y="290" width="160" height="60" rx="8" class="b-tf"/>
 <text x="570.0" y="316.0" class="tb" text-anchor="middle">Review table</text>
 <text x="570.0" y="332.0" class="t" text-anchor="middle">DynamoDB</text>
@@ -88,6 +93,7 @@
 <path d="M 430 430 L 490 430" class="a" marker-end="url(#h)"/>
 <path d="M 650 195 L 755 195 L 755 235" class="a" marker-end="url(#h)"/>
 <text x="760" y="220" class="al" text-anchor="start">each sentence</text>
+<path d="M 650 181 L 842 181 L 842 360 L 830 360" class="a" marker-end="url(#h)"/>
 <path d="M 560 210 L 560 290" class="a" marker-end="url(#h)"/>
 <text x="566" y="255" class="al" text-anchor="start">flagged</text>
 <path d="M 570 395 L 570 350" class="a" marker-end="url(#h)"/>
