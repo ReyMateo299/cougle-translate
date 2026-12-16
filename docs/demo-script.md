@@ -49,7 +49,7 @@ What the clip shows, in order:
 5. A new version, v4, appears in the SageMaker Model Registry as **PendingManualApproval**. Nothing goes live on its own.
 6. A person promotes v4. It shows **Approved**. The same sentence is flagged again.
 
-Result recorded on Dec 15: the weak version caught **recall 0.20** of the injected errors; v4 caught **0.986**, with a false-alarm rate of **0.095**, on a held-out test set the rewriting step never sees.
+Result recorded on Dec 15: the weak version caught **recall 0.20** of the injected errors; v4 caught **0.979**, with a false-alarm rate of **0.095**, on a held-out test set the rewriting step never sees (run `20261215T235804Z-b648ee`, the run shown in clip A).
 
 **Say.** "The system noticed it was wrong, proposed a fix, and tested it. A person decides whether it goes live."
 
@@ -78,7 +78,7 @@ What the clip shows:
 | Judge time per sentence | about 260 to 330 ms on `ml.g5.xlarge`; a 10-sentence note takes about 5 s | One rehearsal, one sentence at a time |
 | Rule checks alone | caught **2 of 12** near-miss errors | Small set. This is why the fallback now sends unjudged sentences to a person |
 | Decision model on the same kind of error | flagged "Mantenga" (about 77% to 80%) that the rule checks passed | One example |
-| Prompt repair | recall 0.20 to 0.986, false alarms 0.095, on held-out test data | Test pairs are made by us from EMEA leaflet text, not real discharge notes |
+| Prompt repair | recall 0.20 to 0.979, false alarms 0.095, on held-out test data | Test pairs are made by us from EMEA leaflet text, not real discharge notes |
 | Translation memory | exact repeat reused; 60 to 50 not reused; similarity 0.987 | Tiny sample. We cannot say how much it saves |
 | Share of sentences sent to review | 2 of 21 (about 10%) | Plausible range 3% to 29% |
 
