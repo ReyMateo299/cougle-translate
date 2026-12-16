@@ -47,7 +47,7 @@ Roughly **60% to 90% cheaper** for one hospital and **80% to 96%** at 50 hospita
 | S3 Vectors | $0.06 per GB-month; $0.20 per GB written; $0.0000025 a query request, plus small per-GB processing fees | AWS Price List API |
 | Glue Python shell | $0.44 per DPU-hour; about $0.02 a run (1 DPU, a few minutes) | `CLAUDE.md`, Matthew's rehearsal figure |
 | Titan Text Embeddings V2 | about $0.02 per million input tokens | Matthew's figure. Not found in the price list by name |
-| Claude Haiku 4.5 on Bedrock | $1.00 per million input tokens, $5.00 per million output tokens | The price list shows these under "AWS Marketplace software usage" with no model name. They match Haiku 4.5's published price, so confirm in the calculator |
+| Claude Haiku 4.5 on Bedrock | $1.00 per million input tokens, $5.00 per million output tokens | The price list shows these under "AWS Marketplace software usage" with no model name. Confirmed by the AWS Pricing Calculator, whose Haiku 4.5 line matches these rates (see [below](#aws-pricing-calculator)) |
 | CloudWatch | $0.10 an alarm; $0.30 a custom metric; $0.50 per GB of logs; 3 dashboards free | [CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/), see [`monitoring.md`](monitoring.md#cost) |
 | SNS email | free at this volume | Not re-checked |
 
@@ -125,17 +125,30 @@ Translate is the biggest AWS line after the GPU, and the only one that grows wit
 
 ## AWS Pricing Calculator
 
-The class asks for an estimate in the [AWS Pricing Calculator](https://calculator.aws/). A saved estimate has a share link that only the person who builds it can create. To build it, add these lines, then use **Share** and paste the link here:
+The class asks for an estimate in the [AWS Pricing Calculator](https://calculator.aws/). Scenario B (one hospital) was built there on Dec 15, 2026, in US East (N. Virginia), twice: once with the GPU we used in the rehearsal and once with the cheaper one.
 
-| Service | Input for scenario B |
-|---|---|
-| Amazon SageMaker, real-time inference | `ml.g5.xlarge` (or `ml.g6.xlarge`), 2 instances, 730 hours a month |
-| Amazon Translate | 750,000 characters a month |
-| AWS Lambda | 250 requests a month, 15 seconds each, 512 MB |
-| Amazon API Gateway (HTTP API) | 250 requests a month |
-| Amazon DynamoDB (on demand) | about 1,500 writes and 1,500 reads a month |
-| Amazon CloudWatch | about 100 custom metrics, 11 alarms, 2 dashboards |
-| Amazon S3, S3 Vectors | under 1 GB |
-| Amazon Bedrock | Titan embeddings and Claude Haiku 4.5, under 1 million tokens a month |
+| Estimate | Monthly total | Link |
+|---|---|---|
+| One hospital, `ml.g5.xlarge` | **$2,099.05** | [calculator.aws/#/estimate?id=6becaad32ea05a8aae5ecf32f1661bc92d43a9d6](https://calculator.aws/#/estimate?id=6becaad32ea05a8aae5ecf32f1661bc92d43a9d6) |
+| One hospital, `ml.g6.xlarge` | **$1,688.35** | [calculator.aws/#/estimate?id=654ab00bb2882b58f6c601d08dcba52585973363](https://calculator.aws/#/estimate?id=654ab00bb2882b58f6c601d08dcba52585973363) |
 
-Link: _to be added after the estimate is built in the calculator_.
+These match this document's model within 1% ($2,095 and $1,684 a month in [scenario B](#b-one-hospital-in-production)). Anyone with a link can open it. **The links expire after one year**, so rebuild from the table below if they stop working.
+
+| Service | Input | g5 estimate, monthly |
+|---|---|---|
+| Amazon SageMaker, real-time inference | `ml.g5.xlarge` (or `ml.g6.xlarge`), 2 instances, 730 hours a month each | $2,055.68 (g6: $1,644.98) |
+| Amazon Translate | 750,000 characters a month | $11.25 |
+| AWS Lambda | 250 requests a month, 15,000 ms each, 512 MB | $0.00 (free tier; about $0.03 without it) |
+| Amazon API Gateway (HTTP API) | 250 requests a month | $0.00 (free tier) |
+| Amazon DynamoDB (on demand) | 1,500 writes and 1,500 reads a month, 1 GB | $0.25 |
+| Amazon CloudWatch | 100 custom metrics, 11 alarms, 2 dashboards, 1 GB of logs | $31.60 |
+| Amazon S3 Standard | 1 GB | $0.02 |
+| Amazon Bedrock | Titan Text Embeddings V2 and Claude Haiku 4.5, about 100,000 input and 30,000 output tokens a month | $0.25 |
+
+Where the calculator differs from the model:
+
+- **CloudWatch is $31.60, not about $28.** The calculator charges for all 100 metrics ($30) and 11 alarms ($1.10) and does not subtract the free allowance of 10 of each. It is the more cautious figure.
+- **SageMaker hours:** the calculator only takes whole days, so 730 hours is entered as 23.548 hours a day for 31 days.
+- **Bedrock tokens:** entered as 100,800 input and 30,600 output tokens, the closest whole numbers per request it allowed. It uses the calculator's default routing (Global for Haiku, cross-region for Titan). Titan costs under $0.01.
+- **Free tier:** Lambda and API Gateway show $0.00 because the calculator includes the free tier by default.
+- **Not in the calculator:** S3 Vectors and Step Functions, which are cents at this scale.
