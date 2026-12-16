@@ -11,7 +11,7 @@ Where the project stands, so a new session (a person or an AI assistant) can pic
 | Decision service (`/judge`, prompt registry, revision loop) | `decision_service/`, `cdk/`, [decision-service.md](decision-service.md) | Deployed to dev (CDK), live prompt version v4 |
 | Monitoring | `infrastructure/modules/monitoring` | Deployed: 9 alarms, 2 dashboards |
 | **GPU decision endpoint** | `cdk/` stack `decider-endpoint` | **Destroyed after the Dec 15 rehearsal.** It is the only resource billed by the hour |
-| Documents | `docs/` | Architecture, scaling projection, price estimates merged; demo script, abstract and NER costs in review |
+| Documents | `docs/` | Merged: architecture, scaling projection, price estimates with NER costs, demo script, grader guide, abstract |
 
 One AWS account (`480747229391`), `us-east-1`, profile `cs401r`.
 
