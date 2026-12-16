@@ -1,6 +1,6 @@
 # Scaling projection
 
-How the architecture would change for many users. This is a document only: none of it is built. The starting point is the system as it stands on `main` ([architecture](architecture/README.md)). Costs are in [price-estimates.md](price-estimates.md); the monitoring side has its own list in [monitoring.md](monitoring.md#scaling-projection-monitoring).
+How the architecture would change for many users. This is a document only: none of it is built. The starting point is the system as it stands on `main` ([architecture](architecture/README.md)). The proposed result is drawn in [production-architecture.svg](architecture/production-architecture.svg). Costs are in [price-estimates.md](price-estimates.md); the monitoring side has its own list in [monitoring.md](monitoring.md#scaling-projection-monitoring).
 
 ## Three sizes
 
@@ -29,7 +29,8 @@ In the order we would hit it.
 |---|---|---|
 | **API Gateway** (live and decision APIs) | HTTP API, throttled to 5 requests a second (burst 10); review routes 2 a second (burst 5) | Not the limit: the 50-hospital busy hour is about 0.11 notes a second. Raise the throttle per hospital, not globally, and add per-hospital API keys or a JWT authorizer so one hospital cannot starve another |
 | **Translate Lambda** | 256 MB, 29-second timeout, one `/judge` call after another | Call `/judge` for several sentences in parallel, or accept the note and process it asynchronously (a queue, then the page polls or is told). Concurrency is not a problem: the default Lambda limit is far above what 0.11 notes a second needs |
-| **Amazon Translate** | Called once per sentence | Managed and scales on its own. It is the only AWS line that grows in step with volume ($0.045 a note) |
+| **Amazon Translate** | Called once per sentence | Managed and scales on its own. One of two AWS lines that grow in step with volume ($0.045 a note) |
+| **Clinical NER** (Comprehend Medical) | One batched call a request, before translation | Managed and scales on its own, but it has request-rate quotas: check them and ask for an increase before launch. It is the other line that grows with volume, and the larger one: about $0.30 a note, or $45,000 a year at 50 hospitals ([price estimates](price-estimates.md)). It is also a safety control (it finds the drug names and doses the rule checks verify), so turning it off to save money is a safety decision. Workers should call it per request and skip sentences answered from the translation memory |
 | **Decision model endpoint** | 1 instance, fixed, up only during sessions | At least 2 instances in two Availability Zones, always on. Add Application Auto Scaling on the endpoint's invocations per instance. Request a quota increase early, and have a second instance type (`g5`) as a fallback. See "the GPU" below |
 | **Decision service API and Lambda** | 512 MB Lambda, same throttle | Same as the live API. Keep returning `503` when the endpoint is down, as it does today |
 | **Revision loop** (Step Functions) | Scores on the live endpoint, 3-hour limit, started by two alarms | Run scoring on a separate endpoint, or off-peak, or as batch inference, so it never competes with patients. Keep the human approval step |
@@ -42,11 +43,11 @@ In the order we would hit it.
 
 ## The GPU
 
-This is the one decision that matters most, because it is almost all of the AWS bill ($19,700 to $24,700 a year for two always-on instances, 98% of the AWS cost at one hospital).
+This is the one decision that matters most, because it is almost all of the AWS bill ($19,700 to $24,700 a year for two always-on instances, about 94% of the AWS cost at one hospital; at 50 hospitals clinical NER, at $45,000 a year, passes it).
 
 - **The work is small.** At 3,000 notes a year the model works about 7 hours; at 150,000 notes about 330 hours. Averaged over a year that is 0.04% and 1.9% of two instances.
 - **Peak is what sizes it.** At the assumed 10-times busy hour for 50 hospitals, `/judge` calls would keep one instance about 90% busy if handled one at a time, or about 45% busy per instance across two. So two instances cover the load and give failover, and a third or fourth covers a bad hour or a rolling update. That is the 2 to 4 range in the price estimates.
-- **Cost per note falls with volume** because the GPU is a fixed cost: about $8 a note at one hospital becomes about $0.20 at 50.
+- **Cost per note falls with volume** because the GPU is a fixed cost: the GPU share of $6.60 to $8.20 a note at one hospital becomes $0.13 to $0.16 at 50. The total AWS cost per note falls from about $7 to $9 to about $0.50 to $0.70, because Translate and NER do not shrink.
 
 Ways to pay less, each a design change we have not tested:
 
@@ -67,6 +68,12 @@ None of this is needed for the class, and all of it is required before a real pa
 - **Tenant separation** between hospitals in the review table, the translation memory, the request records and the metrics.
 - A **front door** such as CloudFront and WAF in front of the public APIs.
 
+## Production architecture
+
+![Proposed production architecture](architecture/production-architecture.svg)
+
+[Open the diagram](architecture/production-architecture.svg). Proposed only, not built. Gray boxes are as they are today; teal dashed boxes are new or changed. In short: a front door with sign-in (CloudFront, WAF, Cognito); a request that is accepted at once and worked in the background (queue, parallel workers, a status page that polls); a live GPU endpoint of 2 to 4 instances in two zones with auto scaling, and a separate one for scoring prompts; a review path with individual sign-in, an audit trail and service-time clocks; batched request records and scheduled data prep; per-hospital metrics with real paging; and customer-managed keys under a business associate agreement. A hospital id is a key in every store.
+
 ## Suggested order of changes
 
 1. A second GPU instance in another zone, a quota request, and Application Auto Scaling.
@@ -79,7 +86,7 @@ None of this is needed for the class, and all of it is required before a real pa
 
 ## What does not need to change
 
-API Gateway, Lambda concurrency, Amazon Translate, DynamoDB on demand, S3 and S3 Vectors are managed and scale on their own at these volumes. The real work is the GPU, the reviewers, and keeping hospitals apart.
+API Gateway, Lambda concurrency, Amazon Translate, Comprehend Medical (after a quota increase), DynamoDB on demand, S3 and S3 Vectors are managed and scale on their own at these volumes. The real work is the GPU, the reviewers, and keeping hospitals apart.
 
 ## What we do not know
 

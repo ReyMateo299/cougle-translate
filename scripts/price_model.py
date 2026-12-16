@@ -13,6 +13,11 @@ from __future__ import annotations
 G5_HOURLY = 1.408  # SageMaker hosting, ml.g5.xlarge (the rehearsal instance)
 G6_HOURLY = 1.1267  # SageMaker hosting, ml.g6.xlarge (cheaper, but had no capacity on Dec 15)
 TRANSLATE_PER_CHAR = 0.000015  # $15 per million characters
+# Comprehend Medical DetectEntities-Sync: $0.01 per 100-character unit for the first 1M units a month
+# (AWS Price List API, Dec 15, 2026). Cheaper tiers start above 1M units a month; at 50 hospitals we use
+# about 375,000 units a month, so the first tier applies (ASSUMPTION: tiers are counted monthly).
+NER_PER_UNIT = 0.01
+NER_UNIT_CHARS = 100
 LAMBDA_PER_REQUEST = 0.0000002
 LAMBDA_PER_GB_SECOND = 0.0000166667
 HTTP_API_PER_REQUEST = 0.000001
@@ -42,11 +47,12 @@ HUMAN_PER_WORD_LOW, HUMAN_PER_WORD_HIGH = 0.08, 0.15
 def variable_cost_per_note() -> float:
     """Pay-per-use AWS cost of one note: no GPU, no CloudWatch."""
     translate = CHARS_PER_NOTE * TRANSLATE_PER_CHAR
+    ner = CHARS_PER_NOTE / NER_UNIT_CHARS * NER_PER_UNIT  # ASSUMPTION: no memory hits, so errs high
     lam = 15 * 0.5 * LAMBDA_PER_GB_SECOND + LAMBDA_PER_REQUEST  # ASSUMPTION: 15 s at 512 MB
     flagged = SENTENCES_PER_NOTE * FLAG_RATE
     ddb = flagged * 2 * DDB_PER_WRITE_UNIT
     other = HTTP_API_PER_REQUEST + 0.000005  # one API call and one S3 request-log PUT
-    return translate + lam + ddb + other
+    return translate + ner + lam + ddb + other
 
 
 def scenario(name: str, notes_per_year: int, instances: int) -> None:
@@ -70,6 +76,8 @@ def main() -> None:
     print(f"A {WORDS_PER_NOTE}-word note is about {SENTENCES_PER_NOTE} sentences; "
           f"{flagged:.1f} go to review at a {FLAG_RATE:.1%} flag rate.")
     print(f"/judge time for one note: {SENTENCES_PER_NOTE * JUDGE_SECONDS_P50:.1f} s (p50)")
+    print(f"Clinical NER (Comprehend Medical) for one note: ${CHARS_PER_NOTE / NER_UNIT_CHARS * NER_PER_UNIT:.2f}; "
+          f"Translate: ${CHARS_PER_NOTE * TRANSLATE_PER_CHAR:.3f}")
     print(f"Pay-per-use AWS cost of one note (no GPU): ${variable_cost_per_note():.4f}")
     print(f"Full human translation of one note: ${WORDS_PER_NOTE * HUMAN_PER_WORD_LOW:.0f}"
           f" to ${WORDS_PER_NOTE * HUMAN_PER_WORD_HIGH:.0f}")

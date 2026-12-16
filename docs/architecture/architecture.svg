@@ -223,5 +223,5 @@
 <text x="790.8000000000001" y="950" class="t" text-anchor="start">Outside AWS or a person</text>
 <path d="M 987.8400000000001 945 L 1027.8400000000001 945" class="a" marker-end="url(#h)"/>
 <text x="1035.8400000000001" y="950" class="t" text-anchor="start">call or data flow</text>
-<text x="20" y="987" class="gs" text-anchor="start">Scaling projection: separate document (to come). Not shown: IAM roles, log groups, CDK seed custom resource.</text>
+<text x="20" y="987" class="gs" text-anchor="start">Scaling projection and production diagram: docs/scaling-projection.md. Not shown: IAM roles, log groups, CDK seed custom resource.</text>
 </svg>
