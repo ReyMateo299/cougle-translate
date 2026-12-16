@@ -30,5 +30,6 @@ evaluation/labeled/out/
 # CDK
 cdk/node_modules/
 cdk/cdk.out/
+cdk/cdk.out.*/
 cdk/.build/
 cdk/cdk.context.json

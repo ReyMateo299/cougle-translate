@@ -3,15 +3,14 @@
 # Check:  docker compose ps        (STATUS should read "healthy")
 # Stop:   docker compose down
 #
-# Only the services the Terraform modules use are enabled. SageMaker is not in LocalStack
-# Community, which is why environments/local omits the sagemaker module.
+# Only the services the storage module uses are enabled (S3, plus STS for the account id).
 services:
   localstack:
     image: localstack/localstack:4
     ports:
       - "4566:4566"
     environment:
-      - SERVICES=s3,iam,ec2,sts
+      - SERVICES=s3,sts
       - DEBUG=0
     volumes:
       - "./.localstack:/var/lib/localstack"
