@@ -82,7 +82,7 @@ curl -s -X POST "$API/judge" -H 'content-type: application/json' -d '{
 - `checks` is optional: your rule-check results, true meaning the check passed. When sent, the
   service reports `rule_agreement` and feeds the disagreement alarm.
 - **503** `{"error": "decision model unavailable"}`: endpoint down or too slow (gives up after
-  10 s). Fall back to the rule checks; do not fail the translation.
+  10 s). The live translation API sends fresh machine translations without a judgment to human review.
 - **400**: missing text, `target_lang` other than `es`, or non-boolean `checks`.
 
 ### Signed routes

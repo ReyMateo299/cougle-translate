@@ -18,6 +18,12 @@
 #
 # Nothing here is billed by the hour. The decision service (its API and GPU
 # endpoint) is a separate CDK stack; this module only needs its URL.
+#
+# Translation memory (modules/vector_store, api/memory.py): the translate
+# function may read the index (exact GetVectors lookups, QueryVectors for
+# reviewer references); only the reviews function may write to it. Both may
+# call the one Bedrock embedding model. With memory_enabled = false the
+# memory is off: no MEMORY_* settings and no memory permissions.
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
@@ -28,8 +34,21 @@ locals {
   # Files the Lambdas import. boto3 comes with the Lambda runtime.
   package_files = concat(
     tolist(fileset(var.source_root, "api/*.py")),
+    tolist(fileset(var.source_root, "models/ner/*.py")),
     ["models/decision/checks.py", "models/translation/client.py", "data/cleaner.py"],
   )
+
+  embed_model_arn = "arn:aws:bedrock:${data.aws_region.current.region}::foundation-model/${var.embed_model_id}"
+  memory_env = tomap({
+    MEMORY_VECTOR_BUCKET = var.memory_vector_bucket
+    MEMORY_INDEX         = var.memory_index_name
+    EMBED_MODEL_ID       = var.embed_model_id
+    EMBED_DIMENSIONS     = tostring(var.embed_dimensions)
+  })
+  ner_env = tomap({
+    NER_ENABLED   = "true"
+    NER_MIN_SCORE = tostring(var.ner_min_score)
+  })
 
   lambda_assume_role = jsonencode({
     Version   = "2012-10-17"
@@ -133,9 +152,37 @@ resource "aws_iam_role_policy" "translate" {
   })
 }
 
+# Separate inline policy, so the memory can be switched off without touching the one above.
+resource "aws_iam_role_policy" "translate_memory" {
+  count = var.memory_enabled ? 1 : 0
+  name  = "translate-memory"
+  role  = aws_iam_role.translate.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # QueryVectors with a metadata filter or returnMetadata also needs GetVectors.
+      { Sid = "ReadMemory", Effect = "Allow", Action = ["s3vectors:GetVectors", "s3vectors:QueryVectors"], Resource = var.memory_index_arn },
+      { Sid = "Embed", Effect = "Allow", Action = "bedrock:InvokeModel", Resource = local.embed_model_arn },
+    ]
+  })
+}
+
+# Separate inline policy, so clinical NER can be switched off without touching the base role.
+resource "aws_iam_role_policy" "translate_ner" {
+  count = var.ner_enabled ? 1 : 0
+  name  = "translate-ner"
+  role  = aws_iam_role.translate.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Sid = "ComprehendMedical", Effect = "Allow", Action = "comprehendmedical:DetectEntitiesV2", Resource = "*" },
+    ]
+  })
+}
+
 resource "aws_lambda_function" "translate" {
   function_name    = "${local.name}-translate"
-  description      = "POST /translate: Amazon Translate, rule checks, decision service judge, review items"
+  description      = "POST /translate: translation memory, clinical NER, Amazon Translate, rule checks, decision service judge, review items"
   role             = aws_iam_role.translate.arn
   runtime          = "python3.12"
   handler          = "api.handler.lambda_handler"
@@ -145,16 +192,25 @@ resource "aws_lambda_function" "translate" {
   memory_size      = 256
 
   environment {
-    variables = {
-      JUDGE_API_URL     = var.judge_api_url
-      REVIEW_TABLE      = aws_dynamodb_table.reviews.name
-      LOG_BUCKET        = var.data_bucket_name
-      LOG_PREFIX        = var.log_prefix
-      METRICS_NAMESPACE = "COUGleTranslate/Live"
-    }
+    variables = merge(
+      {
+        JUDGE_API_URL     = var.judge_api_url
+        REVIEW_TABLE      = aws_dynamodb_table.reviews.name
+        LOG_BUCKET        = var.data_bucket_name
+        LOG_PREFIX        = var.log_prefix
+        METRICS_NAMESPACE = "COUGleTranslate/Live"
+      },
+      var.memory_enabled ? local.memory_env : {},
+      var.ner_enabled ? local.ner_env : {},
+    )
   }
 
-  depends_on = [aws_cloudwatch_log_group.translate, aws_iam_role_policy.translate]
+  depends_on = [
+    aws_cloudwatch_log_group.translate,
+    aws_iam_role_policy.translate,
+    aws_iam_role_policy.translate_memory,
+    aws_iam_role_policy.translate_ner,
+  ]
 }
 
 # ── reviews Lambda: GET /reviews, POST /reviews/{id} ─────────────────────────
@@ -189,9 +245,22 @@ resource "aws_iam_role_policy" "reviews" {
   })
 }
 
+resource "aws_iam_role_policy" "reviews_memory" {
+  count = var.memory_enabled ? 1 : 0
+  name  = "reviews-memory"
+  role  = aws_iam_role.reviews.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Sid = "WriteMemory", Effect = "Allow", Action = "s3vectors:PutVectors", Resource = var.memory_index_arn },
+      { Sid = "Embed", Effect = "Allow", Action = "bedrock:InvokeModel", Resource = local.embed_model_arn },
+    ]
+  })
+}
+
 resource "aws_lambda_function" "reviews" {
   function_name    = "${local.name}-reviews"
-  description      = "Reviewer API: list flagged sentences, approve or revise, write labeled rows"
+  description      = "Reviewer API: list flagged sentences, approve or revise, write labeled rows and translation memory"
   role             = aws_iam_role.reviews.arn
   runtime          = "python3.12"
   handler          = "api.reviews_handler.lambda_handler"
@@ -201,16 +270,16 @@ resource "aws_lambda_function" "reviews" {
   memory_size      = 256
 
   environment {
-    variables = {
+    variables = merge({
       REVIEW_TABLE      = aws_dynamodb_table.reviews.name
       PASSCODE_PARAM    = aws_ssm_parameter.reviewer_passcode.name
       LABELED_BUCKET    = var.data_bucket_name
       LABELED_PREFIX    = var.labeled_prefix
       METRICS_NAMESPACE = "COUGleTranslate/Live"
-    }
+    }, var.memory_enabled ? local.memory_env : {})
   }
 
-  depends_on = [aws_cloudwatch_log_group.reviews, aws_iam_role_policy.reviews]
+  depends_on = [aws_cloudwatch_log_group.reviews, aws_iam_role_policy.reviews, aws_iam_role_policy.reviews_memory]
 }
 
 # ── HTTP API ─────────────────────────────────────────────────────────────────

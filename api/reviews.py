@@ -72,6 +72,7 @@ def _from_ddb(attr: dict[str, Any]) -> Any:
 
 
 JSON_FIELDS = ("judge",)
+JSON_LIST_FIELDS = ("references", "entities")  # lists of objects, each element stored as JSON text
 
 
 def _item_to_dict(item: dict[str, Any]) -> dict[str, Any]:
@@ -79,15 +80,27 @@ def _item_to_dict(item: dict[str, Any]) -> dict[str, Any]:
     for key in JSON_FIELDS:
         if isinstance(out.get(key), str):
             out[key] = json.loads(out[key])
+    for key in JSON_LIST_FIELDS:
+        if isinstance(out.get(key), list):
+            out[key] = [json.loads(v) if isinstance(v, str) else v for v in out[key]]
     return out
 
 
 # ---- review items ------------------------------------------------------------------------------
 def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[str],
-                    prompt_version: str, target_lang: str) -> dict[str, Any]:
+                    prompt_version: str, target_lang: str,
+                    references: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """`references` are similar past decisions from the translation memory, for the reviewer to
+    look at. They are reference only: never a translation, never reused automatically."""
     judge = sentence.get("judge")
     rules_flagged = not sentence["checks_passed"]
     judge_flagged = bool(judge and judge.get("flagged"))
+    if judge_flagged:
+        flag_source = "both" if rules_flagged else "judge"
+    elif sentence.get("judge_unavailable") and not rules_flagged:
+        flag_source = "fallback"
+    else:
+        flag_source = "rules"
     return {
         "review_id": str(uuid.uuid4()),
         "status": "pending",
@@ -98,10 +111,12 @@ def new_review_item(*, request_id: str, sentence: dict[str, Any], context: list[
         "machine_translation": sentence["translation"],
         "target_lang": target_lang,
         "reasons": sentence["reasons"],
-        "flag_source": "both" if rules_flagged and judge_flagged else ("judge" if judge_flagged else "rules"),
+        "flag_source": flag_source,
         "prompt_version": prompt_version,
         "judge": judge,
+        "entities": list(sentence.get("entities") or []),
         "context": context,
+        "references": list(references or []),
     }
 
 

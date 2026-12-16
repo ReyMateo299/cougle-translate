@@ -1,7 +1,8 @@
 """CloudWatch Embedded Metric Format: one JSON log line becomes metrics, with no API call.
 
 Every metric is published twice: by PromptVersion (the decision service's live version, or
-"rules-only" when /judge was unavailable) and overall, so alarms can watch the total.
+"rules-only" when /judge was unavailable, or "memory-only" when every sentence came from the
+translation memory) and overall, so alarms can watch the total.
 """
 
 from __future__ import annotations

@@ -16,7 +16,7 @@ Where the project stands, so a new session (a person or an AI assistant) can pic
 ## Decisions made Dec 14–15
 
 - **Separate AWS accounts:** not required (Dr. T, Dec 15). One account, `480747229391`.
-- **Fallback:** when `/judge` is unavailable, the **rule checks decide on their own**: a sentence passes if every rule check passes.
+- **Fallback:** when `/judge` is unavailable, **every fresh machine translation without a judgment requires human review**, even if it passed the rule checks.
 - **Prompt versions:** come only from the decision service's registry. `/translate` has no prompt of its own.
 - **Human review:** flagged sentences go to a DynamoDB review table (not SQS). Each decision becomes labeled rows in `s3://<data bucket>/labeled/human/`.
 - **Reviewer access:** one shared passcode, **demo only**. What production needs is in [api/README.md](../api/README.md#who-can-approve).

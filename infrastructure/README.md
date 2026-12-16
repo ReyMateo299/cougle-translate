@@ -23,6 +23,7 @@ modules/storage/    aws_s3_bucket + public_access_block, versioning,
 modules/iam/        one aws_iam_role (MLEngineer trust), one aws_iam_policy,
                     one aws_iam_role_policy_attachment
 modules/sagemaker/  aws_sagemaker_domain, aws_sagemaker_user_profile
+modules/vector_store/ aws_s3vectors_vector_bucket, aws_s3vectors_index (translation memory)
 environments/dev/   real AWS (remote state in S3 + DynamoDB lock)
 environments/local/ LocalStack (vpc, storage, iam only); see its README
 ```

@@ -36,11 +36,19 @@
   .pass { background:var(--pass-bg); color:var(--pass); }
   .review { background:var(--review-bg); color:var(--review); }
   .tag { display:inline-block; padding:1px 8px; border-radius:6px; background:#eef1f5; color:var(--muted); font-size:.8rem; margin-right:4px; }
+  .entities { margin-top:6px; display:flex; flex-wrap:wrap; gap:4px; }
+  .entity { display:inline-block; padding:1px 8px; border-radius:6px; font-size:.78rem; font-weight:500; }
+  .entity-med { background:#e6f4f1; color:#0f5c4e; }
+  .entity-cond { background:#f3ecfa; color:#5b2d8a; }
+  .entity-other { background:#eef1f5; color:var(--muted); }
   .summary { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
   .meta { color:var(--muted); font-size:.875rem; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; vertical-align:top; padding:10px 8px; border-top:1px solid var(--line); }
   th { font-size:.8rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); border-top:0; }
+  .verified { background:#e6effa; color:var(--accent); }
+  .refbox { background:var(--bg); border:1px dashed var(--line); border-radius:8px; padding:10px 12px; margin:10px 0; }
+  .refbox .meta { margin:0 0 6px; }
   .reasons { font-size:.875rem; color:var(--review); margin:6px 0 0; padding-left:18px; }
   .error { color:var(--bad); font-weight:600; }
   pre { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:8px; margin:0; font:inherit; }
@@ -133,6 +141,18 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const pct = (p) => `${Math.round((p ?? 0) * 100)}%`;
 const QUESTION = { critical: "critical error", dose_number: "dose / number", negation_action: "negation", drug_name: "drug name", omission: "omission" };
+const ENTITY_LABEL = { MEDICATION: "Rx", MEDICAL_CONDITION: "Condition", TEST_TREATMENT_PROCEDURE: "Procedure", ANATOMY: "Anatomy" };
+
+function entityChips(entities) {
+  if (!entities || !entities.length) return "";
+  return `<div class="entities">${entities.map((e) => {
+    const cls = e.category === "MEDICATION" ? "entity-med" : (e.category === "MEDICAL_CONDITION" ? "entity-cond" : "entity-other");
+    const attrs = (e.attributes || []).filter((a) => ["STRENGTH", "DOSAGE", "FREQUENCY", "DURATION"].includes(a.type)).map((a) => a.text);
+    const label = ENTITY_LABEL[e.category] || e.category;
+    const detail = attrs.length ? ` (${attrs.join(" · ")})` : "";
+    return `<span class="entity ${cls}" title="${esc(e.category)} · ${esc(e.type || "")} · ${pct(e.score)}">${esc(label)}: ${esc(e.text)}${esc(detail)}</span>`;
+  }).join("")}</div>`;
+}
 
 // ---- settings ----------------------------------------------------------------------------
 const apiInput = $("api");
@@ -173,8 +193,15 @@ $("example").addEventListener("click", () => {
 
 const badge = (v) => `<span class="badge ${v === "pass" ? "pass" : "review"}">${v === "pass" ? "Pass" : "Needs review"}</span>`;
 
+function memoryText(s) {
+  const m = s.memory || {};
+  const when = m.decided_at ? new Date(m.decided_at).toLocaleDateString() : "";
+  return `<span class="badge verified" title="Exact match of a sentence a reviewer already decided; not machine-translated">Reviewer-verified</span>
+    <div class="meta">by ${esc(m.reviewer || "reviewer")}${when ? ` · ${esc(when)}` : ""}</div>`;
+}
+
 function judgeText(s) {
-  if (!s.judge) return "rule checks only";
+  if (!s.judge) return "Decision model unavailable";
   const j = s.judge;
   if (!j.flagged) return `judge ${esc(j.prompt_version)}: no error (${pct(j.probabilities.critical)})`;
   const qs = j.flagged_questions.filter((q) => q !== "critical");
@@ -183,20 +210,24 @@ function judgeText(s) {
 
 function renderTranslation(r) {
   const rows = r.sentences.map((s) => `<tr>
-      <td>${esc(s.source)}</td>
+      <td>${esc(s.source)}${entityChips(s.entities)}</td>
       <td>${esc(s.translation)}</td>
-      <td>${badge(s.verdict)}<div class="meta">${judgeText(s)}</div></td>
+      <td>${s.origin === "memory" ? memoryText(s) : `${badge(s.verdict)}<div class="meta">${judgeText(s)}</div>`}</td>
       <td>${s.reasons.length ? `<ul class="reasons">${s.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</td>
     </tr>`).join("");
-  const fallback = r.judge_status === "ok" ? "" :
-    `<div class="warn">Decision model ${r.judge_status === "partial" ? "stopped answering partway" : "unavailable"}: sentences without a judge answer were checked by rules only.</div>`;
+  const unjudged = r.sentences.filter((s) => s.origin !== "memory" && !s.judge);
+  const fallback = unjudged.length ?
+    `<div class="warn">The decision model ${r.judge_status === "partial" ? "stopped answering partway through this note" : "is unavailable"}. ${unjudged.every((s) => s.verdict === "review") ? "Every fresh sentence without a judgment requires human review." : "The API returned a pass without a judgment."}</div>` : "";
+  const nerWarn = r.ner_status === "unavailable"
+    ? `<div class="warn">Clinical NER unavailable: drug and dosage entity extraction was skipped for this request.</div>` : "";
+  const nerMeta = r.entities_count ? ` · ${r.entities_count} clinical ${r.entities_count === 1 ? "entity" : "entities"}` : "";
   const queued = r.review_ids.length
     ? ` · ${r.review_ids.length} sentence${r.review_ids.length > 1 ? "s" : ""} sent to a human reviewer <button class="link" type="button" onclick="show('review')">open review queue</button>` : "";
   $("out").innerHTML = `
     <div class="card">
-      ${fallback}
+      ${fallback}${nerWarn}
       <div class="summary">${badge(r.verdict)}
-        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${queued}</span></div>
+        <span class="meta">prompt ${esc(r.prompt_version)} · ${Math.round(r.latency_ms)} ms${nerMeta}${r.memory_hits ? ` · ${r.memory_hits} reviewer-verified sentence${r.memory_hits > 1 ? "s" : ""} reused` : ""}${queued}</span></div>
       <label>Translation</label>
       <pre>${esc(r.translation)}</pre>
     </div>
@@ -270,22 +301,40 @@ function contextHtml(item) {
 
 function judgeChips(item) {
   const j = item.judge;
-  if (!j) return `<span class="tag">judge: unavailable (rules only)</span>`;
+  if (!j) return `<span class="tag">Decision model unavailable</span>`;
   return Object.entries(j.probabilities || {}).sort((a, b) => b[1] - a[1])
     .map(([q, p]) => `<span class="tag" title="${esc(q)}">${esc(QUESTION[q] || q)} ${pct(p)}</span>`).join("");
+}
+
+// Similar past decisions from the translation memory: for the reviewer to look at, never used as the translation.
+function referencesHtml(item) {
+  const refs = item.references || [];
+  if (!refs.length) return "";
+  return `<div class="refbox"><label>Similar past decision (reference only)</label>
+    <p class="meta">Not the same sentence: check every dose, number, drug name and negation yourself.</p>
+    ${refs.map((r) => `<div style="margin-top:6px">
+      <div>${esc(r.source)}</div><div><em>${esc(r.translation)}</em></div>
+      <div class="meta">${r.similarity != null ? `similarity ${pct(r.similarity)} · ` : ""}by ${esc(r.reviewer || "reviewer")}${r.decided_at ? ` · ${esc(new Date(r.decided_at).toLocaleDateString())}` : ""}</div>
+    </div>`).join("")}</div>`;
+}
+
+function reviewSource(item) {
+  return item.flag_source === "fallback" ? "Required review during model outage" : `flagged by ${esc(item.flag_source)}`;
 }
 
 function pendingCard(item) {
   const id = esc(item.review_id);
   return `<div class="card" id="r-${id}">
     <div class="summary"><span class="badge review">Needs review</span>
-      <span class="meta">flagged by ${esc(item.flag_source)} · prompt ${esc(item.prompt_version)} · ${esc(new Date(item.created_at).toLocaleString())}</span></div>
+      <span class="meta">${reviewSource(item)} · prompt ${esc(item.prompt_version)} · ${esc(new Date(item.created_at).toLocaleString())}</span></div>
     <div class="grid2">
       <div><label>English</label><pre>${esc(item.source)}</pre></div>
       <div><label>Machine translation</label><pre>${esc(item.machine_translation)}</pre></div>
     </div>
     <ul class="reasons">${(item.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${entityChips(item.entities)}
     <div style="margin:8px 0">${judgeChips(item)}</div>
+    ${referencesHtml(item)}
     <details><summary>Whole note</summary><p class="context">${contextHtml(item)}</p></details>
     <label for="rev-${id}" style="margin-top:12px">Your translation (edit to revise)</label>
     <textarea class="small" id="rev-${id}" data-original="${esc(item.machine_translation)}">${esc(item.machine_translation)}</textarea>
@@ -300,7 +349,7 @@ function decidedCard(item) {
   const changed = item.status === "revised";
   return `<div class="card">
     <div class="summary"><span class="badge ${changed ? "review" : "pass"}">${changed ? "Revised" : "Approved"}</span>
-      <span class="meta">by ${esc(item.reviewer)} · ${esc(new Date(item.decided_at).toLocaleString())} · flagged by ${esc(item.flag_source)} · prompt ${esc(item.prompt_version)}</span></div>
+      <span class="meta">by ${esc(item.reviewer)} · ${esc(new Date(item.decided_at).toLocaleString())} · ${reviewSource(item)} · prompt ${esc(item.prompt_version)}</span></div>
     <div class="grid2">
       <div><label>English</label><pre>${esc(item.source)}</pre></div>
       <div><label>${changed ? "Reviewer's translation" : "Approved translation"}</label><pre>${esc(item.final_translation)}</pre></div>
