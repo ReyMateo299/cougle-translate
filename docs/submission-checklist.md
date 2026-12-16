@@ -1,6 +1,6 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 15, 2026 (night).
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 15, 2026 (night), after #25 merged.
 
 ## Required deliverables
 
@@ -34,8 +34,9 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | PR | What | State |
 |---|---|---|
 | #22 | Production diagram, NER cost | Open, waiting on Santiago |
-| #23 | Demo script | Open, merge after #22 |
-| #3 | Old project Gantt chart | Open. Merge or close |
+| #23 | Demo script | Open, merge after #22 (links to its files) |
+| #25 | Doc fixes, handoff refresh, unused Terraform modules removed | **Merged** |
+| #3 | Old project Gantt chart | Open. Matt is asking Andrew whether to merge or close |
 | (to open) | Abstract | After Suzana approves |
 | (this PR) | This checklist | Draft: keep open, merge at the end |
 
@@ -43,13 +44,14 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 
 - [ ] Trim video B; send A, B and C to Suzana; assemble and check it runs 3 to 5 min
 - [ ] Finish slides; export a PDF
-- [ ] Decide where the video and slides live (the course says the group GitHub, but a video file should not be committed): add links to the README
-- [ ] README: replace "Jev" and "leaning Amazon Translate" (stale), add a "Project deliverables" table linking the files above
-- [ ] Architecture "Known limitations": the last bullet says the full system has not run end to end in AWS. It has (Dec 15). Update it
-- [ ] Add `cdk/cdk.out.*` to `.gitignore` (the folders are untracked and easy to commit by mistake)
-- [ ] Refresh or retire [handoff.md](handoff.md) (stale: says nothing is deployed)
+- [ ] Decide where the video and slides live (the course says the group GitHub, but a video file should not be committed). **Add the final video and slides links to the README "Project deliverables" table** (two `TODO` rows)
+- [x] README: replaced "Jev" and "leaning Amazon Translate"; added a "Project deliverables" table (#25)
+- [x] Architecture "Known limitations": end-to-end bullet corrected (#25)
+- [x] `cdk/cdk.out.*` added to `.gitignore` (#25)
+- [x] [handoff.md](handoff.md) refreshed (#25)
 - [ ] Add the three open decision-service issues to the known limitations (`/judge` and `/decide` are unauthenticated; the revision loop does not read `labeled/human/`; the decision-service doc still says `/translate` calls `/judge` in one place), and send them to Andrew
-- [ ] Optional: remove the unused `iam`, `vpc`, `sagemaker` Terraform modules; narrow the Glue managed policy; add a LICENSE
+- [x] Unused `iam`, `vpc`, `sagemaker` Terraform modules removed (#25)
+- [ ] Optional: narrow the Glue managed policy; add a LICENSE
 
 ## Cost and cleanup (after the presentation)
 
