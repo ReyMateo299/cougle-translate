@@ -14,8 +14,8 @@ We expect the techniques we use to prevent hallucinations here to carry over to 
 
 Two pieces ([details](docs/architecture/README.md)):
 
-1. **Translation model:** a pretrained AWS-managed model (leaning Amazon Translate).
-2. **Decision model:** Jev answers whether the translation includes a clinically significant error. Flagged or low-confidence translations go to a human reviewer.
+1. **Translation model:** Amazon Translate, a pretrained AWS-managed model, used as is. Clinical NER (Amazon Comprehend Medical) finds drugs and doses first, so the checks can verify they survive translation.
+2. **Decision model:** the Strands Decider, on a SageMaker GPU endpoint, answers whether the translation includes a clinically significant error. Flagged or low-confidence translations go to a human reviewer.
 
 We do not fine-tune either model. We version the decision model's prompt, and evaluate, deploy and monitor each version like a model version.
 
@@ -27,11 +27,24 @@ We do not fine-tune either model. We version the decision model's prompt, and ev
 
 Transformer-based translation models hallucinate. A hospital or clinic cannot use an unreliable translation model, because mistranslations have serious consequences. Clinics must also comply with strict regulations, and turning this automation into a product clinics can actually rely on is a serious challenge.
 
+## Project deliverables
+
+| Deliverable | Where |
+|---|---|
+| Architecture diagram | [docs/architecture/README.md](docs/architecture/README.md), [architecture.svg](docs/architecture/architecture.svg) |
+| Scaling projection and production diagram | [docs/scaling-projection.md](docs/scaling-projection.md), [production-architecture.svg](docs/architecture/production-architecture.svg) |
+| Price estimates | [docs/price-estimates.md](docs/price-estimates.md) |
+| Demo script | [docs/demo-script.md](docs/demo-script.md) |
+| Abstract | [docs/abstract.md](docs/abstract.md) |
+| Explainer video (3 to 5 min) | **TODO: add the link to the final video here** |
+| Presentation slides | **TODO: add the link to the final slides here** |
+| Requirements and status | [docs/requirements.md](docs/requirements.md), [docs/submission-checklist.md](docs/submission-checklist.md) |
+
 ## Repo layout
 
 | Path | Contents |
 |------|----------|
-| `infrastructure/` | Terraform modules (`storage`, `glue`, `live_api`, `monitoring`, plus unused `vpc`, `iam`, `sagemaker`) and the `dev` and `local` environments |
+| `infrastructure/` | Terraform modules (`storage`, `glue`, `live_api`, `vector_store`, `monitoring`) and the `dev` and `local` environments |
 | `docker-compose.yml`, `Makefile` | LocalStack validation (`make local-validate`) |
 | `scripts/` | Remote-state bootstrap (`bootstrap-state.sh`) and secret scanning (`check-secrets.sh`) |
 | `data/` | Cleaned EMEA corpus, test set, labeled examples, cleaning script ([details](data/README.md)) |
@@ -42,7 +55,7 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `cdk/` | CDK app for the decision model endpoint and decision service ([details](cdk/README.md)) |
 | `evaluation/labeled/` | Builds labeled examples (correct and broken translations) for scoring prompt versions |
 | `ui/` | Demo web page with Translate and Review tabs (`ui/index.html`, open it in a browser) |
-| `docs/` | Requirements, architecture, [decision service team guide](docs/decision-service.md) |
+| `docs/` | Requirements, architecture, scaling projection, price estimates, demo script, abstract, [decision service team guide](docs/decision-service.md) |
 | `evaluation/` | Scoring prompt versions on labeled translation errors |
 | `notebooks/` | Exploration |
 | `tests/` | pytest suite (`pytest` from the repo root) |

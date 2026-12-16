@@ -1,8 +1,8 @@
 # infrastructure/ — Terraform
 
-Terraform for the COUGle Translate platform. The modules are scaffolded: every
-file declares its variables and outputs, and each `main.tf` lists the
-resources it owns, but the resources are not implemented yet.
+Terraform for the COUGle Translate platform: storage, Glue data prep, the live
+API, the vector store (translation memory) and monitoring. The decision service
+is built with CDK in `cdk/`, not here.
 
 Check that it is clean before and after changes:
 
@@ -16,16 +16,14 @@ terraform validate                      # exits 0
 ## Layout
 
 ```
-modules/vpc/        aws_vpc, aws_subnet (public only), aws_internet_gateway,
-                    aws_route_table, aws_route_table_association, aws_security_group
-modules/storage/    aws_s3_bucket + public_access_block, versioning,
-                    server_side_encryption_configuration, aws_s3_object x4
-modules/iam/        one aws_iam_role (MLEngineer trust), one aws_iam_policy,
-                    one aws_iam_role_policy_attachment
-modules/sagemaker/  aws_sagemaker_domain, aws_sagemaker_user_profile
+modules/storage/      aws_s3_bucket + public_access_block, versioning,
+                      server_side_encryption_configuration, aws_s3_object x4
+modules/glue/         Glue workflow and two Python shell jobs (data prep)
+modules/live_api/     API Gateway, Lambdas, review table, reviewer passcode
 modules/vector_store/ aws_s3vectors_vector_bucket, aws_s3vectors_index (translation memory)
-environments/dev/   real AWS (remote state in S3 + DynamoDB lock)
-environments/local/ LocalStack (vpc, storage, iam only); see its README
+modules/monitoring/   CloudWatch alarms and dashboards, EventBridge, SNS
+environments/dev/     real AWS (remote state in S3 + DynamoDB lock)
+environments/local/   LocalStack (storage only); see its README
 ```
 
 Keep each module to its own resources.

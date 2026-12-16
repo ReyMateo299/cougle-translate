@@ -1,7 +1,7 @@
 # COUGle Translate — Platform Infrastructure
 # Run from the repo root.
 #
-#   make local-validate   apply vpc/storage/iam against LocalStack and
+#   make local-validate   apply the storage module against LocalStack and
 #                         save the output to docs/localstack-validation.txt
 #   make local-destroy    tear the LocalStack stack down
 #   make local-clean      also drop local state and LocalStack data
@@ -33,14 +33,6 @@ local-validate:
 	  echo "== awslocal s3 ls s3://$$BUCKET/ --recursive  (name from: terraform output s3_bucket_name) =="; \
 	  awslocal s3 ls s3://$$BUCKET/ --recursive; \
 	  echo; \
-	  echo "== awslocal iam list-roles (cougle-translate*) =="; \
-	  awslocal iam list-roles --query 'Roles[?starts_with(RoleName, `cougle-translate`)].RoleName'; \
-	  echo; \
-	  echo "== awslocal ec2 describe-vpcs =="; \
-	  awslocal ec2 describe-vpcs --query 'Vpcs[*].{Id:VpcId,CIDR:CidrBlock}'; \
-	  echo; \
-	  echo "== awslocal ec2 describe-subnets =="; \
-	  awslocal ec2 describe-subnets --query 'Subnets[*].{Id:SubnetId,AZ:AvailabilityZone,CIDR:CidrBlock}'; \
 	} 2>&1 | tee $(LOCAL_OUT)
 	@echo
 	@echo "Saved to $(LOCAL_OUT)."

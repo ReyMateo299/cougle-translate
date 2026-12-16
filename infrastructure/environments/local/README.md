@@ -13,9 +13,6 @@ terraform -chdir=infrastructure/environments/local apply -auto-approve
 
 awslocal sts get-caller-identity
 awslocal s3 ls s3://cougle-translate-local-data-000000000000/ --recursive
-awslocal iam list-roles --query 'Roles[?starts_with(RoleName, `cougle-translate`)].RoleName'
-awslocal ec2 describe-vpcs --query 'Vpcs[*].{Id:VpcId,CIDR:CidrBlock}'
-awslocal ec2 describe-subnets --query 'Subnets[*].{Id:SubnetId,AZ:AvailabilityZone,CIDR:CidrBlock}'
 ```
 
 Everything is written to `docs/localstack-validation.txt`.
@@ -28,13 +25,13 @@ passes (`--wait`). Without `--wait`, Terraform would race the container and
 fail with a connection refused.
 
 LocalStack is an AWS emulator listening on `localhost:4566`. It answers the
-same API calls as AWS for the services you enable (`SERVICES=s3,iam,ec2,sts`
-in the compose file). It does not emulate SageMaker in the free edition, which
-is why this environment omits the `sagemaker` module.
+same API calls as AWS for the services you enable (`SERVICES=s3,sts`
+in the compose file). It does not emulate SageMaker in the free edition, so this
+environment runs only the `storage` module.
 
 ## 2. Apply the Terraform
 
-`environments/local` calls the same `vpc`, `storage`, and `iam` modules as
+`environments/local` calls the same `storage` module as
 `environments/dev`. The only differences are in `versions.tf`:
 
 - `endpoints { ... = "http://localhost:4566" }` routes every API call to
@@ -89,48 +86,17 @@ Four zero-byte objects whose keys end in `/`. S3 has no directories; an empty
 object with a trailing slash is how a prefix is made to exist before anything
 is written under it. Those are your four `aws_s3_object` resources.
 
-### `iam list-roles --query '...'`
-
-`--query` is a JMESPath expression, evaluated client-side on the JSON the API
-returns. Reading it left to right:
-
-| Piece | Meaning |
-|---|---|
-| `Roles` | the array in the response |
-| `[?starts_with(RoleName, `cougle-translate`)]` | keep elements whose `RoleName` starts with `cougle-translate` |
-| `.RoleName` | project just that field |
-
-Expected: `["cougle-translate-local-MLEngineer"]`. The backticks around `cougle-translate`
-are JMESPath string literals, which is why the whole expression sits in single
-quotes.
-
-### `ec2 describe-vpcs` and `describe-subnets`
-
-`Vpcs[*].{Id:VpcId,CIDR:CidrBlock}` is a JMESPath multiselect hash: for every
-VPC, build a small object with two renamed fields. Same idea for subnets.
-
-Expected, for the VPC you built:
-
-```json
-{ "Id": "vpc-...", "CIDR": "10.0.0.0/16" }
-{ "Id": "subnet-...", "AZ": "us-east-1a", "CIDR": "10.0.100.0/24" }
-```
-
-You will also see a `172.31.0.0/16` VPC with six `/20` subnets, one per AZ.
-That is LocalStack emulating AWS's default VPC, which every real region also
-has. It is not yours; ignore it.
-
 ## What passing proves, and what it does not
 
-Passing proves your `vpc`, `storage`, and `iam` modules produce the right
+Passing proves your `storage` module produces the right
 resources with the right names, and that your Terraform is syntactically and
 semantically sound. That is worth knowing before an `apply` against AWS that
 costs money and takes ten minutes to destroy.
 
-It does not prove your IAM policy grants the right permissions (LocalStack
-Community does not enforce IAM), that the SageMaker module works (not
-emulated), or that the resources behave under load. Check those against
-real AWS.
+It does not prove that any IAM policy grants the right permissions (LocalStack
+Community does not enforce IAM), that the live API, Glue or monitoring modules
+work (not run here), or that the resources behave under load. Check those
+against real AWS.
 
 ## Teardown
 
