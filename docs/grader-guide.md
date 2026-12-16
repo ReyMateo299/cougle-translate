@@ -17,7 +17,7 @@ COUGle Translate, CS 401R final project. This page maps every requirement in [re
 | Demo script showing results | [demo-script.md](demo-script.md) (what we show, in order, what to say, and what we measured) |
 | Presentation | Slides: link in the [README](../README.md#project-deliverables) deliverables table (being added, PR #27) |
 | Video for a CS student not in ML (3 to 5 min) | Link in the [README](../README.md#project-deliverables) deliverables table (being added, PR #27) |
-| Abstract (half page) | `docs/abstract.md` (being added) |
+| Abstract (half page) | [abstract.md](abstract.md) |
 | Submission status | `docs/submission-checklist.md` (draft in PR #24, updated until Dec 17) |
 
 ## 2. What the system had to have
