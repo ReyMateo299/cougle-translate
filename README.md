@@ -2,6 +2,8 @@
 
 **Zero-Hallucination Clinical Translation Engine** — CS 401R (Engineering the AI Enterprise) final project, deployed on AWS.
 
+> **Grading this project?** Start with the [grader guide](docs/grader-guide.md): every requirement mapped to the files that meet it.
+
 ## Business problem
 
 **Company:** Intermountain Health Care
