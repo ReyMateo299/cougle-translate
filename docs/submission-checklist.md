@@ -1,6 +1,6 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (afternoon), after #26 to #31 merged; #32 open.
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (afternoon), after #26 to #32 merged.
 
 ## Required deliverables
 
@@ -46,7 +46,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | #29 | Architecture diagram redrawn in draw.io with AWS icons; old `architecture.svg` removed | **Merged** |
 | #30 | Evaluation on 20 synthetic notes (Suzana) | **Merged** |
 | #31 | Demo script matched to the live demo slide | **Merged** |
-| #32 | README saying the evaluation data is synthetic | Open |
+| #32 | README saying the evaluation data is synthetic | **Merged** |
 | (to open) | Abstract | After Suzana approves |
 | (this PR) | This checklist | Draft: keep open, merge at the end |
 
@@ -64,7 +64,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 - [x] [handoff.md](handoff.md) refreshed (#25)
 - [x] Decision-service issues: unauthenticated APIs added to the known limitations and the decision-service doc corrected (#26); Andrew agreed to leave the revision loop as is; PR #3 closed
 - [x] Architecture diagram redrawn with official AWS icons (#29)
-- [ ] Mark the Gemini evaluation data as synthetic (#32)
+- [x] Mark the Gemini evaluation data as synthetic (#32)
 - [ ] Dry run of the live demo with the GPU up: the 62 and 52 sentences and the clean sentence have not been run on v4 (#31)
 - [x] Unused `iam`, `vpc`, `sagemaker` Terraform modules removed (#25)
 - [ ] Optional: narrow the Glue managed policy; add a LICENSE
