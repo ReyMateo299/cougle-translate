@@ -12,7 +12,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | Code, structured and documented | this public repo | Done. CI green on `main` |
 | Demo script | [demo-script.md](demo-script.md) | Done (#23) |
 | Abstract (half page) | [abstract.md](abstract.md) | **Waiting on Suzana** (corrected draft sent) |
-| Video, 3 to 5 min, for a CS student who has not taken ML | Google Drive (link goes in the README table) | Edited (4:26) and voiced. **Full share link still to add to the README** |
+| Video, 3 to 5 min, for a CS student who has not taken ML | Google Drive (link goes in the README table) | Edited (4:26), voiced, on Drive; linked in the README (#27) |
 | Prompt pipeline demo video (about 1:45, no narration) | Google Drive, linked in the README (#27) | Done. Goes in the slides |
 | Presentation (slides) | not in the repo | In progress |
 
@@ -39,7 +39,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | #25 | Doc fixes, handoff refresh, unused Terraform modules removed | **Merged** |
 | #3 | Old project Gantt chart | Open. Matt is asking Andrew whether to merge or close |
 | #26 | Decision-service open items, unauthenticated APIs documented | Open |
-| #27 | Video links in the README and demo script | Draft: waiting for the full video link |
+| #27 | Video links in the README and demo script | Open, ready to merge |
 | (to open) | Abstract | After Suzana approves |
 | (this PR) | This checklist | Draft: keep open, merge at the end |
 
@@ -48,7 +48,8 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 - [x] Trim A, B and C; assemble both videos; voiceover for the full video
 - [ ] Finish slides; export a PDF
 - [x] Videos live on Google Drive, not in the repo (#27 adds the demo video link)
-- [ ] Add the full video link and the slides link to the README "Project deliverables" table (two `TODO` rows)
+- [x] Both video links in the README (#27)
+- [ ] Add the slides link to the README "Project deliverables" table (the last `TODO` row)
 - [ ] Put the prompt pipeline video in the slides
 - [x] README: replaced "Jev" and "leaning Amazon Translate"; added a "Project deliverables" table (#25)
 - [x] Architecture "Known limitations": end-to-end bullet corrected (#25)
