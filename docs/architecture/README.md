@@ -1,6 +1,6 @@
 # Architecture (as built)
 
-What the code on `main` builds, as of Dec 15, 2026. One AWS account, `us-east-1`. How the design would change for many users is a separate document: **Scaling projection (to come)**.
+What the code on `main` builds, as of Dec 15, 2026. One AWS account, `us-east-1`. How the design would change for many users is a separate document: the [scaling projection](../scaling-projection.md), with the proposed [production architecture diagram](production-architecture.svg). Costs: [price estimates](../price-estimates.md).
 
 ## Overview
 
