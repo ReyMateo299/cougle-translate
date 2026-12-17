@@ -4,6 +4,8 @@
 
 > **Grading this project?** Start with the [grader guide](docs/grader-guide.md): every requirement mapped to the files that meet it.
 
+> **Status (Dec 16, 2026): the AWS stack has been torn down** after the presentation, so there is no live URL to try. The videos and slides in [Project deliverables](#project-deliverables) show it running. To rebuild it, follow [Getting started](#getting-started) (`terraform apply`), then the [decision service guide](docs/decision-service.md) (`cdk deploy`). Rebuilding the GPU endpoint costs about $1.41 an hour; set the reviewer passcode as described in [api/README.md](api/README.md#who-can-approve).
+
 ## Business problem
 
 **Company:** Intermountain Health Care
