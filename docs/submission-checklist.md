@@ -72,8 +72,8 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 ## Cost and cleanup (after the presentation)
 
 - [x] Destroy the GPU endpoint (checked Dec 16: no SageMaker endpoints exist, nothing is billing)
-- [x] Terraform dev stack and CDK decision service destroyed Dec 16 (checked: no APIs, Lambdas, tables, endpoints or Glue jobs; only the CDK bootstrap, the state bucket and SageMaker Studio buckets remain, which cost cents)
+- [x] Terraform dev stack (57 resources) and CDK decision service (purged) destroyed Dec 16, plus the Model Registry packages, leftover log groups and the Terraform state bucket and lock table. Checked: nothing named cougle remains in S3, S3 Vectors, DynamoDB, Lambda, IAM, CloudFormation, CloudWatch Logs or SageMaker. Only account-level pieces that aren't COUGle's remain: the CDK bootstrap stack (`CDKToolkit`) and the SageMaker Studio buckets
 - [x] `decision_model_expected` and the passcode rotation no longer apply: the alarm and the SSM parameter went with the stack
 - [ ] Delete Santiago's temporary-password file (local, not in the repo)
 - [ ] Keep the raw screen recording that shows the passcode (about 1:30 in the C clip) out of any shared folder. The passcode no longer opens anything
-- [ ] Optional: delete the leftover SageMaker Studio buckets and the state bucket
+- [ ] Optional: delete the SageMaker Studio buckets and `CDKToolkit`, if no one else on the account uses them

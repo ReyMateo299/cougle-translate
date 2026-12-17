@@ -67,5 +67,5 @@ COUGle Translate, CS 401R final project. This page maps every requirement in [re
 ## 5. Running it
 
 - **Tests (free):** `pip install -r requirements.txt`, then `pytest` from the repo root ([README](../README.md#getting-started)).
-- **The live system:** one AWS account, `us-east-1`. Almost everything costs cents and stays deployed. The decision-model GPU costs about $1.41 an hour, so it is **started only for demo sessions**. While it is off, `/judge` returns 503 and every new sentence goes to human review by design. The demo steps and timing are in [demo-script.md](demo-script.md).
+- **The live system:** one AWS account, `us-east-1`. It ran end to end for the Dec 15 rehearsal and the Dec 16 presentation, and **was torn down on Dec 16**, so there is no live URL; the videos show it running. To rebuild it, see the [README](../README.md#getting-started) and [handoff.md](handoff.md#redeploying). The decision-model GPU costs about $1.41 an hour, so it was started only for demo sessions. While it is off, `/judge` returns 503 and every new sentence goes to human review by design. The demo steps and timing are in [demo-script.md](demo-script.md).
 - **Why the repo is safe to read:** no credentials, data dumps or model weights are committed; CI runs a secret scan ([../scripts/check-secrets.sh](../scripts/check-secrets.sh)).
