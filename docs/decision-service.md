@@ -189,7 +189,7 @@ Tested live in the team account, then fully torn down:
 - `/judge`: the correct sentence was not flagged (critical p = 0.07); a 5 mg dose change
   (p = 0.968) and a dropped "no" (p = 0.992) were flagged.
 - Seed v2 on 716 dev examples: recall 0.959, false-alarm rate 0.090 (healthy).
-- Loop 2 on a deliberately mistuned v3 (recall 0.20): retuned to recall 0.986 / false alarms
+- Loop 2 on a deliberately mistuned v3 (recall 0.20): retuned to recall 0.979 / false alarms
   0.095 on test and registered v4 as `PendingManualApproval`; v3 stayed live until a person acts.
 - A bug found live (a live version that flags nothing blocked every fix) is fixed and re-verified.
 - Endpoint time: about 0.6 hours (about $0.70).
