@@ -60,7 +60,6 @@ Transformer-based translation models hallucinate. A hospital or clinic cannot us
 | `ui/` | Demo web page with Translate and Review tabs (`ui/index.html`, open it in a browser) |
 | `docs/` | Requirements, architecture, scaling projection, price estimates, demo script, abstract, [decision service team guide](docs/decision-service.md) |
 | `evaluation/` | Scoring prompt versions on labeled translation errors |
-| `notebooks/` | Exploration |
 | `tests/` | pytest suite (`pytest` from the repo root) |
 | `.github/workflows/ci.yml` | CI: Terraform fmt/validate, secret scan, pytest, CDK build and tests |
 
@@ -98,3 +97,16 @@ terraform apply
 ```
 
 Run `terraform destroy` when you're done working. SageMaker endpoints and Studio kernels bill by the hour. Run `bash scripts/check-secrets.sh` before pushing.
+
+### Re-running the evaluation
+
+Calls Amazon Translate (about $0.05 for the 100-sentence set). Run from the repo root:
+
+```bash
+pytest                                                   # offline tests, no AWS calls
+python -m evaluation.evaluate_translations --limit 5     # first 5 rows, local only
+
+BUCKET=$(terraform -chdir=infrastructure/environments/dev output -raw s3_bucket_name)
+python -m evaluation.evaluate_translations \
+  --output-dir "s3://${BUCKET}/artifacts/evaluation/run-1" --publish-metrics   # also writes CloudWatch metrics
+```

@@ -1,1 +1,0 @@
-input of medical document -> NMT translates it to (Spanish) -> Decision verify, and say if there are errors
