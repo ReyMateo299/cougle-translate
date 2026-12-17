@@ -1,6 +1,6 @@
 # Submission checklist
 
-Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (afternoon), after #26 to #33 merged.
+Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Presentation: Dec 16, 3 to 6 pm, 1230 TRNB. Requirements: [requirements.md](requirements.md). Last updated Dec 16, 2026 (evening), after the presentation. Everything required is submitted or merged.
 
 ## Required deliverables
 
@@ -14,7 +14,7 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | Abstract (half page) | [abstract.md](abstract.md) | Done (#33, approved by Suzana) |
 | Video, 3 to 5 min, for a CS student who has not taken ML | Google Drive (link goes in the README table) | Edited (4:26), voiced, on Drive; linked in the README (#27) |
 | Prompt pipeline demo video (about 1:45, no narration) | Google Drive, linked in the README (#27) | Done. Goes in the slides |
-| Presentation (slides) | Google Slides, linked in the README (#27) | In progress |
+| Presentation (slides) | Google Slides, linked in the README (#27) | Done. Presented Dec 16 |
 | Grader guide (extra) | [grader-guide.md](grader-guide.md): each requirement mapped to its files | Done (#28) |
 | Evaluation on 20 synthetic notes (extra) | `data/processed/evaluation_gemini_20/` | Done (#30, Suzana). Marked synthetic in #32 |
 
@@ -48,16 +48,16 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 | #31 | Demo script matched to the live demo slide | **Merged** |
 | #32 | README saying the evaluation data is synthetic | **Merged** |
 | #33 | Abstract | **Merged** |
-| (this PR) | This checklist | Draft: keep open, merge at the end |
+| #24 | This checklist | **Merged** (final) |
 
 ## To do before submitting
 
 - [x] Trim A, B and C; assemble both videos; voiceover for the full video
-- [ ] Finish slides; export a PDF
+- [x] Finish slides (presented Dec 16)
 - [x] Videos live on Google Drive, not in the repo (#27 adds the demo video link)
 - [x] Both video links in the README (#27)
 - [x] Slides link in the README (#27)
-- [ ] Put the prompt pipeline video in the slides
+- [x] Put the prompt pipeline video in the slides
 - [x] README: replaced "Jev" and "leaning Amazon Translate"; added a "Project deliverables" table (#25)
 - [x] Architecture "Known limitations": end-to-end bullet corrected (#25)
 - [x] `cdk/cdk.out.*` added to `.gitignore` (#25)
@@ -65,13 +65,13 @@ Tracks what is done and what is left before the Dec 17, 11:59 pm deadline. Prese
 - [x] Decision-service issues: unauthenticated APIs added to the known limitations and the decision-service doc corrected (#26); Andrew agreed to leave the revision loop as is; PR #3 closed
 - [x] Architecture diagram redrawn with official AWS icons (#29)
 - [x] Mark the Gemini evaluation data as synthetic (#32)
-- [ ] Dry run of the live demo with the GPU up: the 62 and 52 sentences and the clean sentence have not been run on v4 (#31)
+- [x] Live demo presented Dec 16
 - [x] Unused `iam`, `vpc`, `sagemaker` Terraform modules removed (#25)
 - [ ] Optional: narrow the Glue managed policy; add a LICENSE
 
 ## Cost and cleanup (after the presentation)
 
-- [ ] Destroy the GPU endpoint; `bash scripts/decider-down.sh` says nothing is billing
+- [x] Destroy the GPU endpoint (checked Dec 16: no SageMaker endpoints exist, nothing is billing)
 - [ ] Set `decision_model_expected = false` and apply (one alarm change)
 - [ ] Rotate the reviewer passcode in SSM; delete Santiago's temporary-password file
 - [ ] Keep the raw screen recording that shows the passcode (about 1:30 in the C clip) out of any shared folder

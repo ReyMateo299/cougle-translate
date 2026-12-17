@@ -166,7 +166,7 @@ No weights are trained. The pipeline improves the decision model's **prompt** in
 6. **Register** it in the SageMaker Model Registry as **PendingManualApproval**, with its scores. The run record goes to `s3://<service bucket>/runs/<run_id>/summary.json`.
 7. **Deploy = promote.** Nothing goes live on its own. A person calls `POST /prompts/{v}/promote`, which approves the package and sets the live-version parameter. `/translate` picks it up on the next request, with no redeploy.
 
-Tested live on Dec 15: a deliberately mistuned version (recall 0.20) was retuned to recall 0.986 and a false-alarm rate of 0.095 on `test`, and registered for approval.
+Tested live on Dec 15: a deliberately mistuned version (recall 0.20) was retuned to recall 0.979 and a false-alarm rate of 0.095 on `test`, and registered for approval.
 
 ## Monitoring
 

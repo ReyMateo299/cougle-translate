@@ -47,7 +47,7 @@ To the group GitHub (deck). The class slide says code goes in as a link to a **p
 - [x] Price estimates
 - [x] Code, well structured and documented (public GitHub link or zip file)
 - [x] Demo script showing results
-- [ ] Presentation
+- [x] Presentation
 - [x] Video explaining the system to a CS student not in machine learning: 3-5 min (deck) or 2-5 min (class slide). **Aim for 3-5 min**, which meets both
 - [x] Abstract (half page)
 
