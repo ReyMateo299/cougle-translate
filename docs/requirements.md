@@ -28,28 +28,28 @@ How our design meets each item: [architecture/README.md](architecture/README.md#
 
 ## System must have
 
-- [ ] End-to-end: data ingest through model monitoring
-- [ ] Pipeline services for data preparation, training, evaluation, deployment (or equivalent)
-- [ ] Model Registry
-- [ ] Feature Store or Vector Store ("Vector Database" on the class slide)
-- [ ] Model monitoring
-- [ ] API Gateway
+- [x] End-to-end: data ingest through model monitoring
+- [x] Pipeline services for data preparation, training, evaluation, deployment (or equivalent)
+- [x] Model Registry
+- [x] Feature Store or Vector Store ("Vector Database" on the class slide)
+- [x] Model monitoring
+- [x] API Gateway
 - Multiple AWS accounts to separate dev, test and prod (class slide only). **Not required:** confirmed by Dr. T (Dec 15). We use one account
-- [ ] At least one "unique" service or approach that extends class experience
-- [ ] Demonstration in a simple application with a UI, used as part of the final presentation
+- [x] At least one "unique" service or approach that extends class experience
+- [x] Demonstration in a simple application with a UI, used as part of the final presentation
 
 ## Must submit
 
 To the group GitHub (deck). The class slide says code goes in as a link to a **public** GitHub repo, or a zip file.
 
-- [ ] Architecture diagram
-- [ ] Scaling projection: how the architecture would change for many users (document only)
-- [ ] Price estimates
-- [ ] Code, well structured and documented (public GitHub link or zip file)
-- [ ] Demo script showing results
-- [ ] Presentation
-- [ ] Video explaining the system to a CS student not in machine learning: 3-5 min (deck) or 2-5 min (class slide). **Aim for 3-5 min**, which meets both
-- [ ] Abstract (half page)
+- [x] Architecture diagram
+- [x] Scaling projection: how the architecture would change for many users (document only)
+- [x] Price estimates
+- [x] Code, well structured and documented (public GitHub link or zip file)
+- [x] Demo script showing results
+- [x] Presentation
+- [x] Video explaining the system to a CS student not in machine learning: 3-5 min (deck) or 2-5 min (class slide). **Aim for 3-5 min**, which meets both
+- [x] Abstract (half page)
 
 ## Where the sources differ
 

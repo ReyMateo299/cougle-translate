@@ -15,10 +15,10 @@ COUGle Translate, CS 401R final project. This page maps every requirement in [re
 | Price estimates | [price-estimates.md](price-estimates.md). The calculator behind it: [../scripts/price_model.py](../scripts/price_model.py) |
 | Code, well structured and documented | This repository. Layout table in the [README](../README.md#repo-layout); each major folder has its own README (see [section 4](#4-code-map)) |
 | Demo script showing results | [demo-script.md](demo-script.md) (what we show, in order, what to say, and what we measured) |
-| Presentation | Slides: link in the [README](../README.md#project-deliverables) deliverables table (being added, PR #27) |
-| Video for a CS student not in ML (3 to 5 min) | Link in the [README](../README.md#project-deliverables) deliverables table (being added, PR #27) |
+| Presentation | Slides: link in the [README](../README.md#project-deliverables) deliverables table |
+| Video for a CS student not in ML (3 to 5 min) | Link in the [README](../README.md#project-deliverables) deliverables table |
 | Abstract (half page) | [abstract.md](abstract.md) |
-| Submission status | `docs/submission-checklist.md` (draft in PR #24, updated until Dec 17) |
+| Submission status | [submission-checklist.md](submission-checklist.md) |
 
 ## 2. What the system had to have
 
